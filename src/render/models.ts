@@ -7,30 +7,61 @@ import * as tex from './textures';
 export const TILE = 2;
 
 const std = (params: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ roughness: 0.75, ...params });
+/** Matériau « physique » : vernis (clearcoat) pour des reflets nets sur le bois, la peinture, le verre. */
+const phys = (params: THREE.MeshPhysicalMaterialParameters) => new THREE.MeshPhysicalMaterial({ roughness: 0.5, ...params });
 
 const M = {
-  wood: std({ map: tex.woodPlanks(), roughness: 0.7 }),
-  woodDark: std({ map: tex.woodPlanks([1, 1], -12), roughness: 0.75 }),
+  wood: phys({ map: tex.woodPlanks(), roughness: 0.55, clearcoat: 0.35, clearcoatRoughness: 0.35 }),
+  woodDark: phys({ map: tex.woodPlanks([1, 1], -12), roughness: 0.6, clearcoat: 0.3, clearcoatRoughness: 0.4 }),
   stone: std({ map: tex.stone(), roughness: 0.9 }),
-  paving: std({ map: tex.pavement([2, 2]), roughness: 0.9 }),
+  paving: std({ map: tex.pavement([2, 2]), roughness: 0.7 }),
   brick: std({ map: tex.brick([2, 1]), roughness: 0.85 }),
-  roof: std({ map: tex.metalRoof([3, 1]), metalness: 0.5, roughness: 0.45 }),
-  metal: std({ color: 0x8a9399, metalness: 0.7, roughness: 0.35 }),
-  white: std({ color: 0xf2eee6, roughness: 0.5 }),
+  roof: std({ map: tex.metalRoof([3, 1]), metalness: 0.85, roughness: 0.34 }),
+  metal: std({ color: 0xa7b0b6, metalness: 0.95, roughness: 0.22 }),
+  white: phys({ color: 0xf2eee6, roughness: 0.35, clearcoat: 0.5 }),
   plaster: std({ color: 0xe7d6b8, roughness: 0.85 }),
-  orange: std({ color: 0xd9662b, roughness: 0.55 }),
-  navy: std({ color: 0x24324a, roughness: 0.6 }),
-  glass: std({ color: 0x9fc6d8, metalness: 0.2, roughness: 0.08, transparent: true, opacity: 0.55, emissive: 0x334455, emissiveIntensity: 0.4 }),
+  orange: phys({ color: 0xd9662b, roughness: 0.35, clearcoat: 0.6, clearcoatRoughness: 0.2 }),
+  navy: phys({ color: 0x24324a, roughness: 0.35, clearcoat: 0.6, clearcoatRoughness: 0.2 }),
+  glass: phys({ color: 0x9fc6d8, metalness: 0.1, roughness: 0.04, clearcoat: 1, transparent: true, opacity: 0.65, emissive: 0xffb469, emissiveIntensity: 0.05, envMapIntensity: 2 }),
   awning: std({ map: tex.stripes('#d9662b', '#f3ead8'), roughness: 0.8, side: THREE.DoubleSide }),
-  ball: std({ map: tex.basketball(), roughness: 0.6 }),
+  ball: phys({ map: tex.basketball(), roughness: 0.5, clearcoat: 0.5, clearcoatRoughness: 0.3 }),
   net: new THREE.MeshStandardMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.7 }),
   leaves: std({ color: 0x6f8f3a, roughness: 0.9, flatShading: true }),
   leaves2: std({ color: 0x8aa548, roughness: 0.9, flatShading: true }),
   trunk: std({ color: 0x6b4325, roughness: 0.9 }),
   grass: std({ color: 0x7d9446, roughness: 1 }),
-  court: std({ map: tex.courtAsphalt(), roughness: 0.85 }),
-  concrete: std({ color: 0xb8b0a4, roughness: 0.9 }),
+  court: phys({ map: tex.courtAsphalt(), roughness: 0.6, clearcoat: 0.45, clearcoatRoughness: 0.35 }),
+  concrete: std({ color: 0xb8b0a4, roughness: 0.8 }),
+  screen: std({ color: 0xffb36b, emissive: 0xff8a3d, emissiveIntensity: 1.2 }),
+  lampGlass: std({ color: 0xfff1d0, emissive: 0xffc27a, emissiveIntensity: 0.3 }),
 };
+
+const lamps: THREE.PointLight[] = [];
+
+/** Règle les éclairages artificiels : 0 = éteints (jour), 1 = allumés à fond (nuit). */
+export function setCityLights(level: number): void {
+  for (const l of lamps) l.intensity = 18 * level;
+  M.lampGlass.emissiveIntensity = 0.3 + 4 * level;
+  M.glass.emissiveIntensity = 0.05 + 1.6 * level;
+  M.screen.emissiveIntensity = 1.2 + 1.5 * level;
+}
+
+function lamp(x: number, z: number): THREE.Group {
+  const g = new THREE.Group();
+  g.position.set(x, 0.6, z);
+  g.lookAt(0, 0.6, 0);
+  g.rotateY(-Math.PI / 2);
+  g.add(cyl(0.05, 0.07, 1.6, M.metal, 0, 0, 0, 8));
+  g.add(box(0.35, 0.05, 0.08, M.metal, 0.12, 1.55, 0));
+  const bulb = mesh(new THREE.SphereGeometry(0.11, 16, 10), M.lampGlass, 0.27, 1.5, 0);
+  bulb.castShadow = false;
+  g.add(bulb);
+  const light = new THREE.PointLight(0xffb86b, 0, 9, 1.6);
+  light.position.set(0.27, 1.35, 0);
+  lamps.push(light);
+  g.add(light);
+  return g;
+}
 
 function mesh(geo: THREE.BufferGeometry, mat: THREE.Material | THREE.Material[], x = 0, y = 0, z = 0): THREE.Mesh {
   const m = new THREE.Mesh(geo, mat);
@@ -155,7 +186,7 @@ function arena(): THREE.Group {
   g.add(box(1.4, 0.9, 0.5, M.navy, 0, 0.12, 2.15, 0.05));
   g.add(box(1.2, 0.18, 0.1, M.orange, 0, 0.75, 2.42, 0.02));
   g.add(box(1.3, 0.75, 0.08, M.navy, -1.75, 1.0, 1.55, 0.03));
-  g.add(box(1.16, 0.6, 0.02, std({ color: 0xffb36b, emissive: 0xff8a3d, emissiveIntensity: 0.9 }), -1.75, 1.07, 1.6, 0.01));
+  g.add(box(1.16, 0.6, 0.02, M.screen, -1.75, 1.07, 1.6, 0.01));
   for (const x of [-1.4, -2.1]) g.add(cyl(0.05, 0.05, 1.0, M.metal, x, 0.12, 1.5, 6));
   g.add(cyl(0.35, 0.45, 0.4, M.stone, 2.0, 0.12, 2.0, 8));
   g.add(mesh(new THREE.SphereGeometry(0.42, 32, 20), M.ball, 2.0, 0.94, 2.0));
@@ -218,5 +249,10 @@ export function createIsland(width: number, depth: number): THREE.Group {
   for (let i = 1; i < depth; i++) {
     for (const x of [w / 2 + 0.15, -w / 2 - 0.15]) g.add(mesh(new THREE.CylinderGeometry(0.13, 0.13, 2.2, 6), M.wood, x, -0.5, -d / 2 + i * TILE));
   }
+  // Lampadaires sur le pourtour, allumés le soir et la nuit
+  const ex = w / 2;
+  const ez = d / 2 + 0.15;
+  for (const [x, z] of [[-ex, -ez], [ex, -ez], [-ex, ez], [ex, ez], [0, -ez], [0, ez]]) g.add(lamp(x, z));
+  for (const x of [w / 2 + 0.15, -w / 2 - 0.15]) g.add(lamp(x, 0));
   return g;
 }

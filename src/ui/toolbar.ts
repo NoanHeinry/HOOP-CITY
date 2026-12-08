@@ -20,7 +20,7 @@ export class Toolbar {
     root.insertAdjacentHTML(
       'beforeend',
       `<div class="hud-title"><strong>Hoop City</strong><span>Prototype visuel · J0</span><span id="count">0 bâtiment</span></div>
-       <div class="hud-presets"><button data-preset="day" class="on">Jour</button><button data-preset="sunset">Coucher de soleil</button></div>
+       <div class="hud-presets"><button data-preset="day" class="on">Jour</button><button data-preset="sunset">Coucher de soleil</button><button data-preset="night">Nuit</button></div>
        <div class="hud-help">Clic : construire · Glisser : déplacer · Clic droit + glisser : tourner · Molette : zoom · R : pivoter · Échap : annuler</div>
        <div class="hud-bar"></div>`,
     );
