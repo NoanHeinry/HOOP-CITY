@@ -1,7 +1,8 @@
-import { BUILDINGS, type BuildingId } from '../data/buildings';
+import { BUILDINGS, type BuildingDef, type BuildingId } from '../data/buildings';
 import type { Game } from '../core/game';
 import type { LightPreset } from '../render/scene';
 import { formatNumber } from '../utils/format';
+import { buildingIcon, ICON } from './icons';
 
 export type Tool = BuildingId | 'demolish' | null;
 
@@ -16,54 +17,84 @@ export interface ToolbarCallbacks {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-/** Interface HTML par-dessus la scène 3D : ressources, barre de construction, ambiance, sauvegarde. */
+function production(b: BuildingDef): string {
+  return (
+    [
+      b.dollarsPerSec ? `+${formatNumber(b.dollarsPerSec)} $/s` : '',
+      b.fansPerSec ? `+${formatNumber(b.fansPerSec)} fans/s` : '',
+      b.productionBonus ? `+${Math.round(b.productionBonus * 100)} % de production` : '',
+      b.teamRating ? `+${b.teamRating} à la note d'équipe` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ') || 'Décoration'
+  );
+}
+
+/**
+ * Interface façon jeux mobiles de gestion : une barre de ressources fine en haut,
+ * un bouton « Construire » qui ouvre un tiroir d'icônes en bas, et le reste dans des menus.
+ * La ville garde tout l'écran.
+ */
 export class Toolbar {
-  private readonly buttons = new Map<string, HTMLButtonElement>();
-  private readonly root: HTMLElement;
+  private readonly cards = new Map<BuildingId, HTMLButtonElement>();
   private readonly cb: ToolbarCallbacks;
-  private readonly el: Record<'dollars' | 'dollarRate' | 'fans' | 'fanRate' | 'toast' | 'saved' | 'mult' | 'teamLine' | 'objective', HTMLElement>;
+  private readonly q: <T extends HTMLElement = HTMLElement>(sel: string) => T;
   private toastTimer = 0;
   private tool: Tool = null;
+  private lastGame: Game | null = null;
 
   constructor(root: HTMLElement, cb: ToolbarCallbacks) {
-    this.root = root;
     this.cb = cb;
+    this.q = <T extends HTMLElement = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
     root.insertAdjacentHTML(
       'beforeend',
-      `<div class="hud-title">
-         <div class="brand"><strong>Hoop City</strong><span>Prototype · J2</span></div>
-         <div class="res"><span class="lbl">Dollars</span><b id="dollars">0</b><small id="dollarRate"></small></div>
-         <div class="res"><span class="lbl">Fans</span><b id="fans">0</b><small id="fanRate"></small></div>
-         <div class="mult" id="mult"></div>
-         <button class="franchise-btn" data-act="franchise"><strong>Franchise</strong><small id="teamLine"></small></button>
-         <div class="objective" id="objective"></div>
+      `<header class="topbar">
+         <span class="logo">Hoop<b>City</b></span>
+         <div class="stat" title="Dollars">${ICON.coins(18)}<b id="dollars">0</b><small id="dollarRate"></small></div>
+         <div class="stat fans" title="Fans">${ICON.fans(18)}<b id="fans">0</b><small id="fanRate"></small></div>
+         <div class="stat hype" id="hype" title="Hype : bonus de production gagné par les victoires" hidden>${ICON.hype(16)}<b></b></div>
+         <span class="grow"></span>
+         <button class="pill team" data-act="franchise" title="Franchise : équipe, saison, recrutement, héritage">${ICON.trophy(16)}<span id="teamLine"></span></button>
+         <button class="icon-btn" data-act="menu" aria-label="Réglages">${ICON.settings(20)}</button>
+       </header>
+       <button class="objective" id="objective" title="Objectif en cours"></button>
+       <div class="menu" hidden>
+         <section><h5>Ambiance</h5><div class="seg">
+           <button data-preset="day" class="on">${ICON.day(16)}Jour</button><button data-preset="sunset">${ICON.sunset(16)}Soir</button><button data-preset="night">${ICON.night(16)}Nuit</button>
+         </div></section>
+         <section><h5>Partie</h5>
+           <button class="row" data-act="export">${ICON.download(16)}Exporter la sauvegarde</button>
+           <button class="row" data-act="import">${ICON.upload(16)}Importer une sauvegarde</button>
+           <button class="row danger" data-act="reset">${ICON.reset(16)}Nouvelle partie</button>
+           <small id="saved"></small>
+         </section>
+         <section><h5>${ICON.keys(14)} Commandes</h5>
+           <dl><dt>Clic</dt><dd>construire</dd><dt>Glisser</dt><dd>déplacer la vue</dd><dt>Clic droit</dt><dd>tourner la vue</dd><dt>Molette</dt><dd>zoom</dd><dt>R</dt><dd>pivoter le bâtiment</dd><dt>Échap</dt><dd>annuler</dd></dl>
+         </section>
        </div>
-       <div class="hud-presets"><button data-preset="day" class="on">Jour</button><button data-preset="sunset">Coucher de soleil</button><button data-preset="night">Nuit</button></div>
-       <div class="hud-help">Clic : construire · Glisser : déplacer · Clic droit + glisser : tourner · Molette : zoom · R : pivoter · Échap : annuler
-         <div class="save-row"><button data-act="export">Exporter</button><button data-act="import">Importer</button><button data-act="reset">Nouvelle partie</button></div>
-         <small id="saved"></small>
+       <div class="toast" id="toast"></div>
+       <div class="dock">
+         <div class="tray" hidden><div class="tip" id="tip"></div><div class="cards"></div></div>
+         <div class="dock-row">
+           <button class="fab" data-act="build" aria-label="Construire">${ICON.build(24)}<span>Construire</span></button>
+           <button class="round danger" data-act="demolish" title="Démolir (rembourse 50 %)" aria-label="Démolir">${ICON.demolish(20)}</button>
+         </div>
        </div>
-       <div class="hud-toast" id="toast"></div>
-       <div class="hud-bar"></div>
        <dialog class="hud-dialog"><form method="dialog"><h3></h3><p></p><textarea rows="5" spellcheck="false"></textarea><div class="dialog-actions"></div></form></dialog>`,
     );
-    const q = (id: string) => root.querySelector<HTMLElement>(`#${id}`)!;
-    this.el = { dollars: q('dollars'), dollarRate: q('dollarRate'), fans: q('fans'), fanRate: q('fanRate'), toast: q('toast'), saved: q('saved'), mult: q('mult'), teamLine: q('teamLine'), objective: q('objective') };
 
-    const bar = root.querySelector('.hud-bar')!;
+    const cards = this.q('.cards');
     for (const b of BUILDINGS) {
-      const btn = document.createElement('button');
-      btn.title = b.description;
-      btn.onclick = () => this.select(this.tool === b.id ? null : b.id);
-      bar.appendChild(btn);
-      this.buttons.set(b.id, btn);
+      const card = document.createElement('button');
+      card.className = 'card';
+      card.dataset.id = b.id;
+      card.onclick = () => this.select(this.tool === b.id ? null : b.id);
+      card.onmouseenter = () => this.showTip(b.id);
+      card.onfocus = () => this.showTip(b.id);
+      cards.appendChild(card);
+      this.cards.set(b.id, card);
     }
-    const demolish = document.createElement('button');
-    demolish.className = 'danger';
-    demolish.innerHTML = '<strong>Démolir</strong><small>rembourse 50 %</small>';
-    demolish.onclick = () => this.select(this.tool === 'demolish' ? null : 'demolish');
-    bar.appendChild(demolish);
-    this.buttons.set('demolish', demolish);
+    cards.onmouseleave = () => this.showTip(this.tool && this.tool !== 'demolish' ? this.tool : null);
 
     root.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((btn) => {
       btn.onclick = () => {
@@ -72,74 +103,126 @@ export class Toolbar {
         cb.onPreset(btn.dataset.preset as LightPreset);
       };
     });
-    root.querySelector<HTMLButtonElement>('[data-act=franchise]')!.onclick = () => cb.onFranchise();
-    root.querySelector<HTMLButtonElement>('[data-act=export]')!.onclick = () => this.openExport();
-    root.querySelector<HTMLButtonElement>('[data-act=import]')!.onclick = () => this.openImport();
-    root.querySelector<HTMLButtonElement>('[data-act=reset]')!.onclick = () => this.openReset();
+    const on = (act: string, fn: () => void) => (this.q<HTMLButtonElement>(`[data-act=${act}]`).onclick = fn);
+    on('franchise', () => cb.onFranchise());
+    on('menu', () => this.toggleMenu());
+    on('export', () => this.openExport());
+    on('import', () => this.openImport());
+    on('reset', () => this.openReset());
+    on('build', () => this.toggleTray());
+    on('demolish', () => this.select(this.tool === 'demolish' ? null : 'demolish'));
+    this.q('#objective').onclick = () => this.q('#objective').classList.toggle('open');
+    // Un clic ailleurs ferme le menu des réglages.
+    document.addEventListener('pointerdown', (e) => {
+      const menu = this.q('.menu');
+      if (!menu.hidden && !(e.target as HTMLElement).closest('.menu, [data-act=menu]')) menu.hidden = true;
+    });
+  }
+
+  private toggleMenu(force?: boolean): void {
+    const menu = this.q('.menu');
+    menu.hidden = !(force ?? menu.hidden);
+  }
+
+  toggleTray(force?: boolean): void {
+    const tray = this.q('.tray');
+    tray.hidden = !(force ?? tray.hidden);
+    this.q('[data-act=build]').classList.toggle('on', !tray.hidden);
+    if (tray.hidden && this.tool !== 'demolish') this.select(null);
   }
 
   select(tool: Tool): void {
     this.tool = tool;
-    this.buttons.forEach((btn, id) => btn.classList.toggle('on', id === tool));
+    this.cards.forEach((c, id) => c.classList.toggle('on', id === tool));
+    this.q('[data-act=demolish]').classList.toggle('on', tool === 'demolish');
+    if (tool === 'demolish') {
+      this.q('.tray').hidden = true;
+      this.q('[data-act=build]').classList.remove('on');
+    }
+    this.showTip(tool && tool !== 'demolish' ? tool : null);
     this.cb.onTool(tool);
   }
 
-  /** Met à jour compteurs et boutons (appelé quelques fois par seconde). */
+  private showTip(id: BuildingId | null): void {
+    const tip = this.q('#tip');
+    const g = this.lastGame;
+    const b = id ? BUILDINGS.find((x) => x.id === id) : null;
+    if (!b || !g) {
+      tip.innerHTML = '<span class="muted">Choisis un bâtiment, puis clique sur la ville. R pour pivoter.</span>';
+      return;
+    }
+    const unlocked = g.isUnlocked(b.id);
+    tip.innerHTML = `<strong>${esc(b.name)}</strong><span>${production(b)}</span><span class="muted">${esc(b.description)} · ${b.size}×${b.size}${
+      unlocked ? '' : ` · se débloque à ${formatNumber(b.unlockFans)} fans`
+    }</span>`;
+  }
+
+  /** Met à jour compteurs et cartes (appelé quelques fois par seconde). */
   refresh(game: Game): void {
+    this.lastGame = game;
     const r = game.rates();
-    this.el.dollars.textContent = `${formatNumber(game.state.dollars)} $`;
-    this.el.dollarRate.textContent = `+${formatNumber(r.dollarsPerSec)} $/s`;
-    this.el.fans.textContent = formatNumber(game.state.fans);
-    this.el.fanRate.textContent = `+${formatNumber(r.fansPerSec)} /s`;
     const st = game.state;
-    this.el.mult.textContent = r.multiplier > 1.001 ? `Production ×${r.multiplier.toFixed(2).replace('.', ',')}${st.hype > 0.001 ? ` · hype +${Math.round(st.hype * 100)} %` : ''}` : '';
+    const set = (sel: string, text: string) => {
+      const el = this.q(sel);
+      if (el.textContent !== text) el.textContent = text;
+    };
+    set('#dollars', formatNumber(st.dollars));
+    set('#dollarRate', `+${formatNumber(r.dollarsPerSec)}/s`);
+    set('#fans', formatNumber(st.fans));
+    set('#fanRate', `+${formatNumber(r.fansPerSec)}/s`);
+    const hype = this.q('#hype');
+    hype.hidden = st.hype < 0.005;
+    set('#hype b', `+${Math.round(st.hype * 100)} %`);
     const s = st.season;
-    this.el.teamLine.textContent = !s
-      ? 'équipe fondée à 100 fans'
-      : s.phase === 'terminée'
-        ? `nouvelle saison dans ${Math.ceil(st.nextMatchIn)} s`
-        : `note ${game.rating()} · prochain match ${Math.ceil(st.nextMatchIn)} s`;
+    set(
+      '#teamLine',
+      !s ? 'Franchise' : s.phase === 'terminée' ? `Nouvelle saison · ${Math.ceil(st.nextMatchIn)} s` : `Note ${game.rating()} · match ${Math.ceil(st.nextMatchIn)} s`,
+    );
+
     const o = game.currentObjective();
+    const obj = this.q('#objective');
+    obj.hidden = !o;
     if (o) {
       const [done, total] = o.progress(game);
-      const html = `<small>Objectif</small><span>${esc(o.text)}</span><div class="bar"><i style="width:${Math.round((100 * done) / total)}%"></i></div>${o.reward ? `<small>Récompense : ${formatNumber(o.reward)} $</small>` : ''}`;
-      if (this.el.objective.innerHTML !== html) this.el.objective.innerHTML = html;
-    } else this.el.objective.innerHTML = '';
+      const html = `${ICON.target(16)}<span class="txt">${esc(o.text)}</span><i class="ring" style="--p:${Math.round((100 * done) / total)}"></i><small>${
+        o.reward ? `Récompense : ${formatNumber(o.reward)} $` : ''
+      }</small>`;
+      if (obj.dataset.html !== html) {
+        obj.dataset.html = html;
+        obj.innerHTML = html;
+      }
+    }
+
     for (const b of BUILDINGS) {
-      const btn = this.buttons.get(b.id)!;
+      const card = this.cards.get(b.id)!;
       const unlocked = game.isUnlocked(b.id);
-      const affordable = game.canAfford(b.id);
-      const prod = [
-        b.dollarsPerSec ? `+${formatNumber(b.dollarsPerSec)} $/s` : '',
-        b.fansPerSec ? `+${formatNumber(b.fansPerSec)} fans/s` : '',
-        b.productionBonus ? `+${Math.round(b.productionBonus * 100)} % prod.` : '',
-        b.teamRating ? `+${b.teamRating} note` : '',
-      ]
-        .filter(Boolean)
-        .join(' · ') || 'décoration';
-      const html = unlocked
-        ? `<strong>${esc(b.name)}</strong><span class="cost">${formatNumber(game.nextCost(b.id))} $</span><small>${prod} · ${b.size}×${b.size}</small>`
-        : `<strong>${esc(b.name)}</strong><span class="cost">verrouillé</span><small>à ${formatNumber(b.unlockFans)} fans</small>`;
-      if (btn.innerHTML !== html) btn.innerHTML = html;
-      btn.classList.toggle('locked', !unlocked);
-      btn.classList.toggle('poor', unlocked && !affordable);
-      btn.disabled = !unlocked;
+      const html = `${buildingIcon(b.id)}<span class="price">${unlocked ? `${formatNumber(game.nextCost(b.id))} $` : `${ICON.lock(12)}${formatNumber(b.unlockFans)}`}</span>`;
+      if (card.dataset.html !== html) {
+        card.dataset.html = html;
+        card.innerHTML = html;
+        card.setAttribute('aria-label', b.name);
+      }
+      card.classList.toggle('locked', !unlocked);
+      card.classList.toggle('poor', unlocked && !game.canAfford(b.id));
+      card.disabled = !unlocked;
     }
   }
 
   toast(text: string, kind: 'info' | 'bad' | 'good' = 'info'): void {
-    this.el.toast.textContent = text;
-    this.el.toast.className = `hud-toast show ${kind}`;
+    const el = this.q('#toast');
+    el.textContent = text;
+    el.className = `toast show ${kind}`;
     clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => (this.el.toast.className = 'hud-toast'), 2800);
+    this.toastTimer = window.setTimeout(() => (el.className = 'toast'), 2800);
   }
 
   setSaved(text: string): void {
-    this.el.saved.textContent = text;
+    this.q('#saved').textContent = text;
   }
 
   private dialog(title: string, text: string, value: string | null, actions: [string, () => boolean | void][]): void {
-    const dlg = this.root.querySelector<HTMLDialogElement>('.hud-dialog')!;
+    this.toggleMenu(false);
+    const dlg = this.q<HTMLDialogElement>('.hud-dialog');
     dlg.querySelector('h3')!.textContent = title;
     dlg.querySelector('p')!.textContent = text;
     const area = dlg.querySelector('textarea')!;
@@ -168,6 +251,10 @@ export class Toolbar {
     this.dialog('Pendant ton absence…', `Ta ville a tourné ${duree} sans toi : +${formatNumber(dollars)} $ et +${formatNumber(fans)} fans.`, null, []);
   }
 
+  confirm(title: string, text: string, label: string, onYes: () => void): void {
+    this.dialog(title, text, null, [[label, () => onYes()]]);
+  }
+
   private openExport(): void {
     const code = this.cb.onExport();
     this.dialog('Exporter la partie', 'Garde ce code pour retrouver ta ville sur un autre navigateur.', code, [
@@ -180,7 +267,7 @@ export class Toolbar {
   private openImport(): void {
     this.dialog('Importer une partie', 'Colle un code exporté. La partie actuelle sera remplacée.', '', [
       ['Importer', () => {
-        const area = this.root.querySelector<HTMLTextAreaElement>('.hud-dialog textarea')!;
+        const area = this.q<HTMLTextAreaElement>('.hud-dialog textarea');
         const error = this.cb.onImport(area.value);
         if (error) {
           this.toast(error, 'bad');
@@ -189,10 +276,6 @@ export class Toolbar {
         this.toast('Partie importée', 'good');
       }],
     ]);
-  }
-
-  confirm(title: string, text: string, label: string, onYes: () => void): void {
-    this.dialog(title, text, null, [[label, () => onYes()]]);
   }
 
   private openReset(): void {

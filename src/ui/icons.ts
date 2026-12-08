@@ -1,0 +1,48 @@
+import {
+  Basketball, Beer, Coins, createElement, Download, Dumbbell, Flame, Hammer, Keyboard, Landmark, Lock, Moon, Popcorn, RadioTower,
+  RotateCcw, Settings, Shirt, Sun, Sunset, Target, Trash2, TreePine, Trophy, Upload, Users, Warehouse, X, type IconNode,
+} from 'lucide';
+import type { BuildingId } from '../data/buildings';
+
+/** Icônes Lucide (licence ISC) converties en texte SVG pour les insérer dans le HTML. */
+const svg = (node: IconNode, size = 20) => {
+  const el = createElement(node);
+  el.setAttribute('width', String(size));
+  el.setAttribute('height', String(size));
+  el.setAttribute('aria-hidden', 'true');
+  return el.outerHTML;
+};
+
+export const ICON = {
+  coins: (s?: number) => svg(Coins, s),
+  fans: (s?: number) => svg(Users, s),
+  hype: (s?: number) => svg(Flame, s),
+  target: (s?: number) => svg(Target, s),
+  trophy: (s?: number) => svg(Trophy, s),
+  settings: (s?: number) => svg(Settings, s),
+  build: (s?: number) => svg(Hammer, s),
+  demolish: (s?: number) => svg(Trash2, s),
+  lock: (s?: number) => svg(Lock, s),
+  day: (s?: number) => svg(Sun, s),
+  sunset: (s?: number) => svg(Sunset, s),
+  night: (s?: number) => svg(Moon, s),
+  download: (s?: number) => svg(Download, s),
+  upload: (s?: number) => svg(Upload, s),
+  reset: (s?: number) => svg(RotateCcw, s),
+  keys: (s?: number) => svg(Keyboard, s),
+  close: (s?: number) => svg(X, s),
+};
+
+const BUILDING_ICONS: Record<BuildingId, IconNode> = {
+  snack: Popcorn,
+  playground: Basketball,
+  shop: Shirt,
+  bar: Beer,
+  gym: Warehouse,
+  radio: RadioTower,
+  training: Dumbbell,
+  arena: Landmark,
+  tree: TreePine,
+};
+
+export const buildingIcon = (id: BuildingId, size = 26) => svg(BUILDING_ICONS[id], size);

@@ -223,6 +223,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.key === 'Escape') {
     toolbar.select(null);
+    toolbar.toggleTray(false);
     franchise.toggle(false);
   }
   if (e.key === 'D' && e.shiftKey) toggleDebug();
