@@ -1,4 +1,9 @@
 import * as THREE from 'three';
+import '@fontsource/barlow-condensed/700.css';
+import '@fontsource/barlow-condensed/800.css';
+import '@fontsource/inter/400.css';
+import '@fontsource/inter/600.css';
+import '@fontsource/inter/700.css';
 import './style.css';
 import { Game } from './core/game';
 import { BUILDINGS, getBuilding } from './data/buildings';
@@ -239,6 +244,7 @@ canvas.addEventListener('pointerup', (e) => {
 });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('keydown', (e) => {
+  if ((e.target as HTMLElement).closest?.('textarea, input')) return;
   if (e.key === 'r' || e.key === 'R') {
     rotation = (rotation + 1) % 4;
     refreshHover();

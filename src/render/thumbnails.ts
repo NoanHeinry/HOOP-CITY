@@ -7,7 +7,7 @@ import { createBuilding } from './models';
  * Photos des bâtiments pour l'interface : chaque modèle 3D est rendu une fois, au démarrage,
  * dans un petit canevas hors écran, puis gardé en image (data URL). Rien n'est redessiné ensuite.
  */
-export function renderThumbnails(ids: BuildingId[], size = 128): Map<BuildingId, string> {
+export function renderThumbnails(ids: BuildingId[], size = 256): Map<BuildingId, string> {
   const out = new Map<BuildingId, string>();
   let renderer: THREE.WebGLRenderer;
   try {

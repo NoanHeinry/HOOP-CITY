@@ -1,16 +1,10 @@
 import { BUILDINGS, type BuildingDef, type BuildingId } from '../data/buildings';
-
-/** Couleur de la tuile d'icône de chaque bâtiment. */
-const COLORS: Record<BuildingId, string> = {
-  snack: '#e0702f', playground: '#d99a2b', shop: '#3a8fd9', bar: '#c2553a', gym: '#8a5cd6',
-  radio: '#d6457a', training: '#2fa36f', arena: '#c9a227', tree: '#5c9e3a',
-};
 import type { Game } from '../core/game';
+import { starters } from '../core/players';
 import type { LightPreset, Quality } from '../render/scene';
 import { formatNumber } from '../utils/format';
 import { buildingIcon, ICON } from './icons';
 import { portrait } from './portraits';
-import { starters } from '../core/players';
 
 export type Tool = BuildingId | 'demolish' | null;
 
@@ -25,59 +19,79 @@ export interface ToolbarCallbacks {
   onFranchise: () => void;
 }
 
-const CHEVRON = '<svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
-const UI_KEY = 'hoop-city-ui';
+type Category = 'revenus' | 'fans' | 'bonus' | 'deco';
+const CATEGORY_LABEL: Record<Category, string> = { revenus: 'Revenus', fans: 'Fans', bonus: 'Bonus', deco: 'Déco' };
+
+/** Familles d'un bâtiment, pour les filtres du catalogue (un bâtiment peut en avoir deux). */
+function categories(b: BuildingDef): Category[] {
+  if (b.productionBonus || b.teamRating) return ['bonus'];
+  const c: Category[] = [];
+  if (b.dollarsPerSec) c.push('revenus');
+  if (b.fansPerSec) c.push('fans');
+  return c.length ? c : ['deco'];
+}
+
+/** Avantages chiffrés affichés en pastilles sur la carte. */
+function perks(b: BuildingDef): [string, string][] {
+  const out: [string, string][] = [];
+  if (b.dollarsPerSec) out.push([`+${formatNumber(b.dollarsPerSec)}`, '$ / s']);
+  if (b.fansPerSec) out.push([`+${formatNumber(b.fansPerSec)}`, 'fans / s']);
+  if (b.productionBonus) out.push([`+${Math.round(b.productionBonus * 100)} %`, 'production']);
+  if (b.teamRating) out.push([`+${b.teamRating}`, 'note équipe']);
+  out.push([`${b.size}×${b.size}`, 'cases']);
+  return out;
+}
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-function production(b: BuildingDef): string {
-  return (
-    [
-      b.dollarsPerSec ? `+${formatNumber(b.dollarsPerSec)} $/s` : '',
-      b.fansPerSec ? `+${formatNumber(b.fansPerSec)} fans/s` : '',
-      b.productionBonus ? `+${Math.round(b.productionBonus * 100)} % de production` : '',
-      b.teamRating ? `+${b.teamRating} à la note d'équipe` : '',
-    ]
-      .filter(Boolean)
-      .join(' · ') || 'Décoration'
-  );
-}
-
 /**
- * Interface façon jeux mobiles de gestion : une barre de ressources fine en haut,
- * un bouton « Construire » qui ouvre un tiroir d'icônes en bas, et le reste dans des menus.
- * La ville garde tout l'écran.
+ * Interface du jeu : ressources en haut, un gros bouton « Construire » en bas
+ * qui ouvre le catalogue en incrustation, et le reste dans des menus.
  */
 export class Toolbar {
-  private readonly cards = new Map<BuildingId, HTMLButtonElement>();
+  private readonly cards = new Map<BuildingId, HTMLElement>();
   private readonly cb: ToolbarCallbacks;
   private readonly q: <T extends HTMLElement = HTMLElement>(sel: string) => T;
   private toastTimer = 0;
   private tool: Tool = null;
   private lastGame: Game | null = null;
   private thumbs = new Map<BuildingId, string>();
+  private filter: Category | 'tous' = 'tous';
 
   constructor(root: HTMLElement, cb: ToolbarCallbacks) {
     this.cb = cb;
     this.q = <T extends HTMLElement = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
     root.insertAdjacentHTML(
       'beforeend',
-      `<aside class="col left" data-col="left">
-         <button class="tile fold" data-fold="left" title="Replier / déplier" aria-label="Replier ou déplier les ressources">${CHEVRON}</button>
-         <div class="tile res" title="Dollars"><i class="ic" style="--c:#c9a227">${ICON.coins(18)}</i><b id="dollars">0</b><small id="dollarRate"></small></div>
-         <div class="tile res" title="Fans"><i class="ic" style="--c:#3a8fd9">${ICON.fans(18)}</i><b id="fans">0</b><small id="fanRate"></small></div>
-         <div class="tile res" id="hype" title="Hype : bonus de production gagné par les victoires" hidden><i class="ic" style="--c:#e0702f">${ICON.hype(18)}</i><b></b></div>
-         <button class="tile res link" data-act="franchise" title="Franchise : équipe, saison, recrutement, héritage"><i class="ic" style="--c:#8a5cd6">${ICON.trophy(18)}</i><b id="teamLine">Franchise</b><span class="faces" id="faces"></span></button>
-         <button class="tile res objective" id="objective" title="Objectif en cours"></button>
-       </aside>
-       <aside class="col right" data-col="right">
-         <button class="col-title" data-fold="right" title="Replier / déplier">${ICON.build(14)}<span>Construire</span>${CHEVRON}</button>
-         <div class="cards"></div>
-         <div class="tip" id="tip" hidden></div>
-       </aside>
-       <div class="corner">
-         <button class="sq danger" data-act="demolish" title="Démolir (rembourse 50 %)" aria-label="Démolir">${ICON.demolish(18)}</button>
-         <button class="sq" data-act="menu" title="Réglages" aria-label="Réglages">${ICON.settings(18)}</button>
+      `<header class="hud">
+         <div class="chips">
+           <div class="chip" title="Dollars"><i class="dot">${ICON.coins(15)}</i><b id="dollars">0</b><small id="dollarRate"></small></div>
+           <div class="chip" title="Fans"><i class="dot">${ICON.fans(15)}</i><b id="fans">0</b><small id="fanRate"></small></div>
+           <div class="chip" id="hype" title="Hype : bonus de production gagné par les victoires" hidden><i class="dot hot">${ICON.hype(15)}</i><b></b></div>
+         </div>
+         <div class="hud-right">
+           <button class="pill dark" data-act="franchise" title="Équipe, saison, recrutement, héritage">${ICON.trophy(16)}<span class="faces" id="faces"></span><span id="teamLine">Franchise</span></button>
+           <button class="round" data-act="menu" title="Réglages" aria-label="Réglages">${ICON.settings(18)}</button>
+         </div>
+       </header>
+       <button class="objective" id="objective" title="Objectif en cours"></button>
+       <div class="dock">
+         <button class="round dark" data-act="demolish" title="Démolir (rembourse 50 %)" aria-label="Démolir">${ICON.demolish(18)}</button>
+         <button class="cta big" data-act="catalog">${ICON.build(18)}<span>Construire</span></button>
+       </div>
+       <div class="placing" hidden></div>
+       <div class="catalog" hidden>
+         <section class="catalog-panel" role="dialog" aria-label="Catalogue de construction">
+           <header>
+             <div class="catalog-title"><small>Hoop City</small><h2>Catalogue</h2></div>
+             <nav class="filters">
+               <button data-filter="tous" class="on">Tous</button>
+               ${(Object.keys(CATEGORY_LABEL) as Category[]).map((c) => `<button data-filter="${c}">${CATEGORY_LABEL[c]}</button>`).join('')}
+             </nav>
+             <button class="round" data-act="close-catalog" aria-label="Fermer">${ICON.close(18)}</button>
+           </header>
+           <div class="grid"></div>
+         </section>
        </div>
        <div class="menu" hidden>
          <section><h5>Ambiance</h5><div class="seg">
@@ -87,33 +101,50 @@ export class Toolbar {
            <button data-quality="low">Basse</button><button data-quality="medium">Moyenne</button><button data-quality="high">Haute</button>
          </div><small>Basse : plus fluide. Haute : reflets dans l'eau, halo et ombrage doux.</small></section>
          <section><h5>Partie</h5>
-           <button class="row" data-act="export">${ICON.download(14)}Exporter la sauvegarde</button>
-           <button class="row" data-act="import">${ICON.upload(14)}Importer une sauvegarde</button>
-           <button class="row danger" data-act="reset">${ICON.reset(14)}Nouvelle partie</button>
+           <button class="row" data-act="export">${ICON.download(15)}Exporter la sauvegarde</button>
+           <button class="row" data-act="import">${ICON.upload(15)}Importer une sauvegarde</button>
+           <button class="row danger" data-act="reset">${ICON.reset(15)}Nouvelle partie</button>
            <small id="saved"></small>
          </section>
-         <section><h5>${ICON.keys(12)} Commandes</h5>
-           <dl><dt>Clic</dt><dd>construire</dd><dt>Glisser</dt><dd>déplacer la vue</dd><dt>Clic droit</dt><dd>tourner la vue</dd><dt>Molette</dt><dd>zoom</dd><dt>R</dt><dd>pivoter le bâtiment</dd><dt>Échap</dt><dd>annuler</dd></dl>
+         <section><h5>Commandes</h5>
+           <dl><dt>B</dt><dd>catalogue</dd><dt>Clic</dt><dd>construire</dd><dt>Glisser</dt><dd>déplacer la vue</dd><dt>Clic droit</dt><dd>tourner la vue</dd><dt>Molette</dt><dd>zoom</dd><dt>R</dt><dd>pivoter le bâtiment</dd><dt>Échap</dt><dd>annuler</dd></dl>
          </section>
        </div>
        <div class="toast" id="toast"></div>
        <dialog class="hud-dialog"><form method="dialog"><h3></h3><p></p><textarea rows="5" spellcheck="false"></textarea><div class="dialog-actions"></div></form></dialog>`,
     );
 
-    const cards = this.q('.cards');
+    const grid = this.q('.grid');
     for (const b of BUILDINGS) {
-      const card = document.createElement('button');
-      card.className = 'card';
+      const card = document.createElement('article');
+      card.className = 'bcard';
       card.dataset.id = b.id;
-      card.style.setProperty('--c', COLORS[b.id]);
-      card.onclick = () => this.select(this.tool === b.id ? null : b.id);
-      card.onmouseenter = () => this.showTip(b.id);
-      card.onfocus = () => this.showTip(b.id);
-      cards.appendChild(card);
+      card.dataset.cat = categories(b).join(' ');
+      card.innerHTML = `<div class="plate"><div class="art"></div><span class="owned"></span></div>
+        <div class="bbody">
+          <span class="tag">${categories(b).map((c) => CATEGORY_LABEL[c]).join(' · ')}</span>
+          <h3>${esc(b.name)}</h3>
+          <p>${esc(b.description)}</p>
+          <ul class="perks">${perks(b).map(([v, l]) => `<li><b>${v}</b><small>${l}</small></li>`).join('')}</ul>
+          <button class="cta buy" data-buy="${b.id}"></button>
+        </div>`;
+      grid.appendChild(card);
       this.cards.set(b.id, card);
     }
-    cards.onmouseleave = () => this.showTip(this.tool && this.tool !== 'demolish' ? this.tool : null);
+    grid.addEventListener('click', (e) => {
+      const card = (e.target as HTMLElement).closest<HTMLElement>('.bcard');
+      if (!card || card.classList.contains('locked')) return;
+      this.toggleCatalog(false);
+      this.select(card.dataset.id as BuildingId);
+    });
 
+    root.querySelectorAll<HTMLButtonElement>('[data-filter]').forEach((btn) => {
+      btn.onclick = () => {
+        this.filter = btn.dataset.filter as Category | 'tous';
+        root.querySelectorAll('[data-filter]').forEach((b) => b.classList.toggle('on', b === btn));
+        this.cards.forEach((c) => (c.hidden = this.filter !== 'tous' && !c.dataset.cat!.split(' ').includes(this.filter)));
+      };
+    });
     root.querySelectorAll<HTMLButtonElement>('[data-quality]').forEach((btn) => {
       btn.classList.toggle('on', btn.dataset.quality === cb.quality);
       btn.onclick = () => {
@@ -128,25 +159,6 @@ export class Toolbar {
         cb.onPreset(btn.dataset.preset as LightPreset);
       };
     });
-    // Panneaux repliables : l'état est mémorisé d'une partie à l'autre.
-    let folded: Record<string, boolean> = {};
-    try {
-      folded = JSON.parse(localStorage.getItem(UI_KEY) ?? '{}');
-    } catch {
-      /* état par défaut */
-    }
-    root.querySelectorAll<HTMLElement>('[data-col]').forEach((col) => col.classList.toggle('folded', !!folded[col.dataset.col!]));
-    root.querySelectorAll<HTMLButtonElement>('[data-fold]').forEach((btn) => {
-      btn.onclick = () => {
-        const col = root.querySelector<HTMLElement>(`[data-col=${btn.dataset.fold}]`)!;
-        folded[btn.dataset.fold!] = col.classList.toggle('folded');
-        try {
-          localStorage.setItem(UI_KEY, JSON.stringify(folded));
-        } catch {
-          /* non mémorisé */
-        }
-      };
-    });
     const on = (act: string, fn: () => void) => (this.q<HTMLButtonElement>(`[data-act=${act}]`).onclick = fn);
     on('franchise', () => cb.onFranchise());
     on('menu', () => this.toggleMenu());
@@ -154,56 +166,78 @@ export class Toolbar {
     on('import', () => this.openImport());
     on('reset', () => this.openReset());
     on('demolish', () => this.select(this.tool === 'demolish' ? null : 'demolish'));
+    on('catalog', () => this.toggleCatalog());
+    on('close-catalog', () => this.toggleCatalog(false));
+    this.q('.catalog').addEventListener('pointerdown', (e) => {
+      if (e.target === e.currentTarget) this.toggleCatalog(false);
+    });
+    this.q('.placing').addEventListener('click', (e) => {
+      const act = (e.target as HTMLElement).closest<HTMLElement>('[data-place]')?.dataset.place;
+      if (act === 'cancel') this.select(null);
+      if (act === 'catalog') this.toggleCatalog(true);
+      if (act === 'rotate') window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r' }));
+    });
     this.q('#objective').onclick = () => this.q('#objective').classList.toggle('open');
-    void esc;
-    // Un clic ailleurs ferme le menu des réglages.
     document.addEventListener('pointerdown', (e) => {
       const menu = this.q('.menu');
       if (!menu.hidden && !(e.target as HTMLElement).closest('.menu, [data-act=menu]')) menu.hidden = true;
     });
-  }
-
-  /** Remplace les icônes des bâtiments par leurs photos 3D. */
-  setThumbnails(thumbs: Map<BuildingId, string>): void {
-    this.thumbs = thumbs;
-    this.cards.forEach((c) => delete c.dataset.html);
-    if (this.lastGame) this.refresh(this.lastGame);
-  }
-
-  private pic(id: BuildingId, size: number): string {
-    const url = this.thumbs.get(id);
-    return url ? `<img src="${url}" width="${size}" height="${size}" alt="" draggable="false">` : buildingIcon(id, Math.round(size * 0.55));
+    window.addEventListener('keydown', (e) => {
+      if ((e.target as HTMLElement).closest('textarea, input')) return;
+      if (e.key === 'b' || e.key === 'B') this.toggleCatalog();
+      if (e.key === 'Escape') this.toggleCatalog(false);
+    });
   }
 
   private toggleMenu(force?: boolean): void {
     const menu = this.q('.menu');
-    menu.hidden = !(force ?? menu.hidden);
+    menu.hidden = !(force ?? !!menu.hidden);
   }
 
-  /** Compatibilité : la colonne de construction reste toujours visible. */
+  /** Ouvre ou ferme le catalogue de construction. */
+  toggleCatalog(force?: boolean): void {
+    const cat = this.q('.catalog');
+    const open = force ?? !!cat.hidden;
+    cat.hidden = !open;
+    this.q('[data-act=catalog]').classList.toggle('on', open);
+    if (open) {
+      this.toggleMenu(false);
+      if (this.lastGame) this.refresh(this.lastGame);
+    }
+  }
+
+  /** Compatibilité avec l'ancienne interface : Échap ferme le catalogue. */
   toggleTray(force?: boolean): void {
-    if (force === false) this.select(null);
+    if (force === false) this.toggleCatalog(false);
   }
 
   select(tool: Tool): void {
     this.tool = tool;
-    this.cards.forEach((c, id) => c.classList.toggle('on', id === tool));
     this.q('[data-act=demolish]').classList.toggle('on', tool === 'demolish');
-    this.showTip(tool && tool !== 'demolish' ? tool : null);
+    const bar = this.q('.placing');
+    bar.hidden = tool === null;
+    if (tool === 'demolish') {
+      bar.innerHTML = `<i class="thumb danger">${ICON.demolish(22)}</i><div><b>Démolition</b><small>Clique sur un bâtiment · 50 % remboursés</small></div><button class="pill" data-place="cancel">Terminer</button>`;
+    } else if (tool) {
+      const b = BUILDINGS.find((x) => x.id === tool)!;
+      bar.innerHTML = `<i class="thumb">${this.pic(b.id, 48)}</i><div><b>${esc(b.name)}</b><small>Clique sur la ville pour poser · <span id="placeCost"></span></small></div>
+        <button class="round" data-place="rotate" title="Pivoter (R)" aria-label="Pivoter">${ICON.rotate(16)}</button>
+        <button class="pill" data-place="catalog">Catalogue</button><button class="pill dark" data-place="cancel">Terminer</button>`;
+    }
     this.cb.onTool(tool);
+    if (this.lastGame) this.refresh(this.lastGame);
   }
 
-  private showTip(id: BuildingId | null): void {
-    const tip = this.q('#tip');
-    const g = this.lastGame;
-    const b = id ? BUILDINGS.find((x) => x.id === id) : null;
-    tip.hidden = !b || !g;
-    if (!b || !g) return;
-    const unlocked = g.isUnlocked(b.id);
-    tip.style.setProperty('--c', COLORS[b.id]);
-    tip.innerHTML = `<i class="ic big">${this.pic(b.id, 72)}</i><strong>${esc(b.name)}</strong><span>${production(b)}</span><span class="muted">${esc(b.description)} · ${b.size}×${b.size}${
-      unlocked ? '' : ` · se débloque à ${formatNumber(b.unlockFans)} fans`
-    }</span>`;
+  /** Photos 3D des bâtiments (rendues au démarrage) à la place des icônes. */
+  setThumbnails(thumbs: Map<BuildingId, string>): void {
+    this.thumbs = thumbs;
+    this.cards.forEach((card, id) => (card.querySelector('.art')!.innerHTML = this.pic(id, 160)));
+    if (this.tool && this.tool !== 'demolish') this.select(this.tool);
+  }
+
+  private pic(id: BuildingId, size: number): string {
+    const url = this.thumbs.get(id);
+    return url ? `<img src="${url}" width="${size}" height="${size}" alt="" draggable="false">` : buildingIcon(id, Math.round(size * 0.5));
   }
 
   /** Met à jour compteurs et cartes (appelé quelques fois par seconde). */
@@ -213,26 +247,22 @@ export class Toolbar {
     const st = game.state;
     const set = (sel: string, text: string) => {
       const el = this.q(sel);
-      if (el.textContent !== text) el.textContent = text;
+      if (el && el.textContent !== text) el.textContent = text;
     };
     set('#dollars', `${formatNumber(st.dollars)} $`);
     set('#dollarRate', `+${formatNumber(r.dollarsPerSec)}/s`);
     set('#fans', formatNumber(st.fans));
     set('#fanRate', `+${formatNumber(r.fansPerSec)}/s`);
-    const hype = this.q('#hype');
-    hype.hidden = st.hype < 0.005;
+    this.q('#hype').hidden = st.hype < 0.005;
     set('#hype b', `+${Math.round(st.hype * 100)} %`);
     const s = st.season;
-    set(
-      '#teamLine',
-      !s ? 'Franchise' : s.phase === 'terminée' ? `Saison · ${Math.ceil(st.nextMatchIn)} s` : `${game.rating()} · ${Math.ceil(st.nextMatchIn)} s`,
-    );
-
+    set('#teamLine', !s ? 'Franchise' : s.phase === 'terminée' ? `Saison · ${Math.ceil(st.nextMatchIn)} s` : `Note ${game.rating()} · match ${Math.ceil(st.nextMatchIn)} s`);
     const faces = this.q('#faces');
-    const ids = starters(st.roster).map((p) => `${p.id}${p.rarity}`).join();
+    const five = starters(st.roster);
+    const ids = five.map((p) => `${p.id}${p.rarity}`).join();
     if (faces.dataset.ids !== ids) {
       faces.dataset.ids = ids;
-      faces.innerHTML = starters(st.roster).map((p) => portrait(p, 22)).join('');
+      faces.innerHTML = five.map((p) => portrait(p, 24)).join('');
     }
 
     const o = game.currentObjective();
@@ -240,29 +270,41 @@ export class Toolbar {
     obj.hidden = !o;
     if (o) {
       const [done, total] = o.progress(game);
-      const html = `<i class="ic" style="--c:#2fa36f">${ICON.target(18)}</i><b>${formatNumber(done)} / ${formatNumber(total)}</b><span class="txt">${esc(o.text)}${
-        o.reward ? ` · ${formatNumber(o.reward)} $` : ''
-      }</span><i class="bar" style="--p:${Math.round((100 * done) / total)}%"></i>`;
+      const html = `<small>Objectif · ${formatNumber(done)} / ${formatNumber(total)}</small><b>${esc(o.text)}</b>${
+        o.reward ? `<span class="reward">+${formatNumber(o.reward)} $</span>` : ''
+      }<i class="bar" style="--p:${Math.round((100 * done) / total)}%"></i>`;
       if (obj.dataset.html !== html) {
         obj.dataset.html = html;
         obj.innerHTML = html;
       }
     }
 
+    if (this.tool && this.tool !== 'demolish') {
+      const id = this.tool;
+      set('#placeCost', game.canAfford(id) ? `${formatNumber(game.nextCost(id))} $` : `il manque ${formatNumber(game.nextCost(id) - st.dollars)} $`);
+    }
+
+    if (this.q('.catalog').hidden) return;
     for (const b of BUILDINGS) {
       const card = this.cards.get(b.id)!;
       const unlocked = game.isUnlocked(b.id);
-      const html = `<i class="ic pic">${this.pic(b.id, 36)}</i><span class="cnt">${game.owned(b.id)}</span><span class="price">${
-        unlocked ? `${formatNumber(game.nextCost(b.id))} $` : `${ICON.lock(11)} ${formatNumber(b.unlockFans)} fans`
-      }</span><span class="plus">+</span>`;
-      if (card.dataset.html !== html) {
-        card.dataset.html = html;
-        card.innerHTML = html;
-        card.setAttribute('aria-label', b.name);
-      }
+      const afford = unlocked && game.canAfford(b.id);
       card.classList.toggle('locked', !unlocked);
-      card.classList.toggle('poor', unlocked && !game.canAfford(b.id));
-      card.disabled = !unlocked;
+      card.classList.toggle('poor', unlocked && !afford);
+      card.classList.toggle('on', this.tool === b.id);
+      const owned = game.owned(b.id);
+      const ownedEl = card.querySelector('.owned')!;
+      const ownedTxt = owned ? `×${owned}` : '';
+      if (ownedEl.textContent !== ownedTxt) ownedEl.textContent = ownedTxt;
+      const buy = card.querySelector<HTMLButtonElement>('.buy')!;
+      const html = unlocked
+        ? `<span>${afford ? 'Construire' : 'Trop cher'}</span><b>${formatNumber(game.nextCost(b.id))} $</b>`
+        : `${ICON.lock(14)}<span>Débloqué à ${formatNumber(b.unlockFans)} fans</span>`;
+      if (buy.dataset.html !== html) {
+        buy.dataset.html = html;
+        buy.innerHTML = html;
+      }
+      buy.disabled = !unlocked;
     }
   }
 
@@ -291,6 +333,7 @@ export class Toolbar {
     for (const [label, fn] of [...actions, ['Fermer', () => true] as [string, () => boolean]]) {
       const b = document.createElement('button');
       b.type = 'button';
+      b.className = label === 'Fermer' ? 'pill' : 'cta';
       b.textContent = label;
       b.onclick = () => {
         if (fn() !== false) dlg.close();
@@ -306,7 +349,7 @@ export class Toolbar {
     const h = Math.floor(seconds / 3600);
     const m = Math.floor((seconds % 3600) / 60);
     const duree = h > 0 ? `${h} h ${m} min` : `${m} min`;
-    this.dialog('Pendant ton absence…', `Ta ville a tourné ${duree} sans toi : +${formatNumber(dollars)} $ et +${formatNumber(fans)} fans.`, null, []);
+    this.dialog('Pendant ton absence', `Ta ville a tourné ${duree} sans toi : +${formatNumber(dollars)} $ et +${formatNumber(fans)} fans.`, null, []);
   }
 
   confirm(title: string, text: string, label: string, onYes: () => void): void {
