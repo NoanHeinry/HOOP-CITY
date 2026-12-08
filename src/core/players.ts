@@ -75,7 +75,12 @@ export function generatePlayer(rnd: () => number, id: number, level: number, pos
 }
 
 /** Les 5 titulaires : le meilleur joueur à chaque poste, puis les meilleurs restants. */
-export function starters(roster: Player[]): Player[] {
+export function starters(roster: Player[], lineup: number[] = []): Player[] {
+  // Composition choisie par le joueur, si elle est encore valable (5 joueurs toujours dans l'effectif).
+  if (lineup.length === 5) {
+    const picked = lineup.map((id) => roster.find((p) => p.id === id));
+    if (picked.every(Boolean) && new Set(lineup).size === 5) return picked as Player[];
+  }
   const sorted = [...roster].sort((a, b) => overall(b) - overall(a));
   const chosen: Player[] = [];
   for (const pos of POSITIONS) {
@@ -87,8 +92,8 @@ export function starters(roster: Player[]): Player[] {
 }
 
 /** Note de l'équipe : moyenne des titulaires, +3 si les 5 postes sont couverts. */
-export function teamRating(roster: Player[], bonus = 0): number {
-  const five = starters(roster);
+export function teamRating(roster: Player[], bonus = 0, lineup: number[] = []): number {
+  const five = starters(roster, lineup);
   if (five.length === 0) return 0;
   const avg = five.reduce((sum, p) => sum + overall(p), 0) / 5;
   const balanced = new Set(five.map((p) => p.position)).size === 5 ? 3 : 0;
@@ -109,4 +114,15 @@ export function age(p: Player, rnd: () => number): void {
   const delta = p.age <= 24 ? 2 : p.age <= 30 ? 0 : -2;
   if (delta === 0) return;
   for (const k of STAT_KEYS) if (rnd() < 0.6) p.stats[k] = clamp(p.stats[k] + delta);
+}
+
+/** Notes d'attaque et de défense des titulaires, et moyennes par caractéristique. */
+export function teamProfile(five: Player[]): { off: number; def: number; stats: Record<StatKey, number> } {
+  const stats = {} as Record<StatKey, number>;
+  for (const k of STAT_KEYS) stats[k] = five.length ? Math.round(five.reduce((s, p) => s + p.stats[k], 0) / five.length) : 0;
+  return {
+    off: Math.round(stats.tir * 0.5 + stats.passe * 0.3 + stats.physique * 0.2),
+    def: Math.round(stats.defense * 0.5 + stats.rebond * 0.3 + stats.physique * 0.2),
+    stats,
+  };
 }

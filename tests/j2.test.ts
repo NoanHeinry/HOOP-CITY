@@ -100,3 +100,25 @@ describe('migration de sauvegarde', () => {
     expect(new Game(s).state.placements).toHaveLength(1);
   });
 });
+
+describe('composition', () => {
+  it('échange un remplaçant avec un titulaire, puis revient en automatique', () => {
+    const g = new Game();
+    g.state.fans = 1000;
+    g.tick(0.1);
+    const rnd = createRandom(5);
+    const extra = generatePlayer(rnd, 999, 1, 'MEN');
+    g.state.roster.push(extra);
+    const five = g.starters().map((p) => p.id);
+    const out = five[2];
+    expect(g.swap(extra.id, out)).toBe(true);
+    expect(g.starters().map((p) => p.id)).toContain(extra.id);
+    expect(g.starters().map((p) => p.id)).not.toContain(out);
+    expect(g.swap(five[0], five[1])).toBe(true);
+    expect(g.starters()[0].id).toBe(five[1]);
+    g.autoLineup();
+    expect(g.state.lineup).toEqual([]);
+    g.release(extra.id);
+    expect(g.starters()).toHaveLength(5);
+  });
+});

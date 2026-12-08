@@ -2,7 +2,7 @@ import { BALANCE, getBuilding, type BuildingId } from '../data/buildings';
 import { createRandom } from '../utils/random';
 import { CityGrid, type Placement } from './grid';
 import { OBJECTIVES } from './objectives';
-import { age, generatePlayer, overall, POSITIONS, teamRating, TIER_LEVEL, train, type Player } from './players';
+import { age, generatePlayer, overall, POSITIONS, starters, teamRating, TIER_LEVEL, train, type Player } from './players';
 import { emptyUpgrades, trophiesFor, UPGRADES, type UpgradeId, type Upgrades } from './prestige';
 import { createSeason, LEAGUES, ME, myRank, playNext, type MatchResult, type Season } from './season';
 
@@ -26,6 +26,8 @@ export interface GameState {
   rng: number;
   nextPlayerId: number;
   roster: Player[];
+  /** Titulaires choisis à la main (5 identifiants, du meneur au pivot) ; vide = choix automatique. */
+  lineup: number[];
   freeAgents: Player[];
   season: Season | null;
   tier: number;
@@ -90,6 +92,7 @@ export function newGameState(keep?: Pick<GameState, 'trophies' | 'upgrades' | 'r
     rng: keep?.rng ?? 20261208,
     nextPlayerId: 1,
     roster: [],
+    lineup: [],
     freeAgents: [],
     season: null,
     tier: 0,
@@ -251,7 +254,7 @@ export class Game {
   rating(): number {
     let bonus = 0;
     for (const p of this.state.placements) bonus += getBuilding(p.buildingId).teamRating ?? 0;
-    return teamRating(this.state.roster, Math.min(bonus, 5));
+    return teamRating(this.state.roster, Math.min(bonus, 5), this.state.lineup);
   }
 
   trainCost(p: Player): number {
@@ -286,6 +289,34 @@ export class Game {
     this.state.roster.push(p);
     this.changed();
     return 'ok';
+  }
+
+  /** Les 5 titulaires actuels, dans l'ordre des postes. */
+  starters(): Player[] {
+    return starters(this.state.roster, this.state.lineup);
+  }
+
+  /**
+   * Échange deux joueurs : un remplaçant prend la place d'un titulaire,
+   * ou deux titulaires échangent leurs postes.
+   */
+  swap(a: number, b: number): boolean {
+    const ids = this.starters().map((p) => p.id);
+    const ia = ids.indexOf(a);
+    const ib = ids.indexOf(b);
+    if (a === b || (ia < 0 && ib < 0) || !this.state.roster.some((p) => p.id === a) || !this.state.roster.some((p) => p.id === b)) return false;
+    if (ia >= 0 && ib >= 0) [ids[ia], ids[ib]] = [ids[ib], ids[ia]];
+    else if (ia >= 0) ids[ia] = b;
+    else ids[ib] = a;
+    this.state.lineup = ids;
+    this.changed();
+    return true;
+  }
+
+  /** Revient à la composition automatique (le meilleur à chaque poste). */
+  autoLineup(): void {
+    this.state.lineup = [];
+    this.changed();
   }
 
   release(playerId: number): boolean {

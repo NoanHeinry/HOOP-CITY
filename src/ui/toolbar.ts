@@ -1,6 +1,5 @@
 import { BUILDINGS, type BuildingDef, type BuildingId } from '../data/buildings';
 import type { Game } from '../core/game';
-import { starters } from '../core/players';
 import type { LightPreset, Quality } from '../render/scene';
 import { formatNumber } from '../utils/format';
 import { buildingIcon, ICON } from './icons';
@@ -258,7 +257,7 @@ export class Toolbar {
     const s = st.season;
     set('#teamLine', !s ? 'Franchise' : s.phase === 'terminée' ? `Saison · ${Math.ceil(st.nextMatchIn)} s` : `Note ${game.rating()} · match ${Math.ceil(st.nextMatchIn)} s`);
     const faces = this.q('#faces');
-    const five = starters(st.roster);
+    const five = game.starters();
     const ids = five.map((p) => `${p.id}${p.rarity}`).join();
     if (faces.dataset.ids !== ids) {
       faces.dataset.ids = ids;
