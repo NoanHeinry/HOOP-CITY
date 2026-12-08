@@ -1,6 +1,6 @@
 import { newGameState, type GameState } from '../core/game';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 const KEY = 'hoop-city-save';
 
 interface SaveFile {
@@ -14,7 +14,8 @@ interface SaveFile {
  * Ajouter une entrée à chaque changement de format, sans jamais en supprimer.
  */
 const MIGRATIONS: Record<number, (s: SaveFile) => SaveFile> = {
-  // 1: (s) => ({ ...s, version: 2, state: { ...s.state, nouveauChamp: 0 } }),
+  // v1 (J1) → v2 (J2) : ajout de l'équipe, de la saison, du prestige et des objectifs.
+  1: (s) => ({ ...s, version: 2, state: { ...newGameState(), ...s.state, totalFans: s.state.fans ?? 0 } }),
 };
 
 export function serialize(state: GameState, now = Date.now()): string {
@@ -31,13 +32,22 @@ export function deserialize(text: string): GameState {
     if (!migrate) throw new Error(`Pas de migration depuis la version ${file.version}`);
     file = migrate(file);
   }
+  // Les valeurs par défaut comblent tout champ manquant ou abîmé.
   const base = newGameState();
   const s = file.state;
+  const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
   return {
-    dollars: Number.isFinite(s.dollars) ? s.dollars : base.dollars,
-    fans: Number.isFinite(s.fans) ? s.fans : 0,
-    totalDollars: Number.isFinite(s.totalDollars) ? s.totalDollars : 0,
+    ...base,
+    ...s,
+    dollars: num(s.dollars, base.dollars),
+    fans: num(s.fans, 0),
+    totalDollars: num(s.totalDollars, 0),
+    totalFans: num(s.totalFans, 0),
     placements: Array.isArray(s.placements) ? s.placements : [],
+    roster: Array.isArray(s.roster) ? s.roster : [],
+    freeAgents: Array.isArray(s.freeAgents) ? s.freeAgents : [],
+    upgrades: { ...base.upgrades, ...s.upgrades },
+    stats: { ...base.stats, ...s.stats },
   };
 }
 
@@ -60,10 +70,13 @@ export function saveLocal(state: GameState): boolean {
   }
 }
 
-export function loadLocal(): GameState | null {
+/** Charge la partie et indique depuis combien de secondes elle a été sauvegardée (gains hors ligne). */
+export function loadLocal(now = Date.now()): { state: GameState; away: number } | null {
   try {
     const text = localStorage.getItem(KEY);
-    return text ? deserialize(text) : null;
+    if (!text) return null;
+    const savedAt = (JSON.parse(text) as SaveFile).savedAt;
+    return { state: deserialize(text), away: Math.max(0, (now - (savedAt || now)) / 1000) };
   } catch {
     return null;
   }

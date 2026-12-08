@@ -5,6 +5,7 @@ import { getBuilding } from './data/buildings';
 import { CityView } from './render/cityView';
 import { World } from './render/scene';
 import { clearLocal, exportSave, importSave, loadLocal, saveLocal } from './save/save';
+import { FranchisePanel } from './ui/franchise';
 import { Toolbar, type Tool } from './ui/toolbar';
 import { formatNumber } from './utils/format';
 
@@ -13,7 +14,9 @@ const AUTOSAVE_MS = 30_000;
 const app = document.querySelector<HTMLDivElement>('#app')!;
 
 const world = new World(app);
-let game = new Game(loadLocal() ?? undefined);
+const loaded = loadLocal();
+let game = new Game(loaded?.state);
+let speed = 1;
 const city = new CityView(world.scene, game.grid.width, game.grid.depth);
 
 let tool: Tool = null;
@@ -34,6 +37,7 @@ function save(): void {
 
 function startGame(next: Game): void {
   game = next;
+  franchise.setGame(game);
   showCity();
   toolbar.refresh(game);
   save();
@@ -61,7 +65,78 @@ const toolbar = new Toolbar(app, {
     startGame(new Game());
     toolbar.toast('Nouvelle partie : commence par un stand de snacks', 'good');
   },
+  onFranchise: () => franchise.toggle(),
 });
+
+const franchise = new FranchisePanel(
+  app,
+  game,
+  () => {
+    const gain = game.trophiesIfRelocating();
+    toolbar.confirm(
+      'Déménager la franchise ?',
+      `Ta ville, ton argent, tes fans et ton équipe repartent de zéro. Tu gagnes ${gain} trophée${gain > 1 ? 's' : ''} à dépenser en bonus permanents.`,
+      'Déménager',
+      () => {
+        game.relocate();
+        showCity();
+        save();
+        toolbar.toast(`Nouvelle ville ! +${gain} trophée${gain > 1 ? 's' : ''}`, 'good');
+      },
+    );
+  },
+  (text, kind) => toolbar.toast(text, kind),
+);
+
+/** Affiche les événements du jeu (matchs, objectifs…) sous forme de messages. */
+function showEvents(): void {
+  for (const e of game.events.splice(0)) {
+    if (e.kind === 'match') {
+      const r = e.result;
+      const score = r.home === 0 ? `${r.homeScore}-${r.awayScore}` : `${r.awayScore}-${r.homeScore}`;
+      toolbar.toast(`${e.won ? 'Victoire' : 'Défaite'} ${score} contre les ${e.opponent} · +${formatNumber(e.rewardFans)} fans`, e.won ? 'good' : 'bad');
+    } else if (e.kind === 'objective') {
+      toolbar.toast(`Objectif atteint : ${e.text}${e.reward ? ` · +${formatNumber(e.reward)} $` : ''}`, 'good');
+    } else {
+      toolbar.toast(e.text, 'good');
+    }
+  }
+}
+
+if (loaded && loaded.away > 60) {
+  const g = game.applyOffline(loaded.away);
+  if (g.dollars > 0 || g.fans > 0) toolbar.showOffline(g.seconds, g.dollars, g.fans);
+}
+
+// Mode debug : ajoute #debug à l'adresse, ou Maj + D.
+function toggleDebug(): void {
+  let panel = document.querySelector<HTMLElement>('.debug');
+  if (panel) {
+    panel.remove();
+    speed = 1;
+    return;
+  }
+  app.insertAdjacentHTML(
+    'beforeend',
+    `<div class="debug"><strong>Debug</strong><button data-d="money">+1 M $</button><button data-d="fans">+10 k fans</button><button data-d="speed">Vitesse ×1</button><button data-d="match">Jouer un match</button><button data-d="season">Finir la saison</button></div>`,
+  );
+  panel = document.querySelector<HTMLElement>('.debug')!;
+  panel.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest('button');
+    if (!b) return;
+    if (b.dataset.d === 'money') game.state.dollars += 1e6;
+    if (b.dataset.d === 'fans') game.state.fans += 1e4;
+    if (b.dataset.d === 'speed') {
+      speed = speed === 1 ? 10 : speed === 10 ? 100 : 1;
+      b.textContent = `Vitesse ×${speed}`;
+    }
+    if (b.dataset.d === 'match') game.playMatch();
+    if (b.dataset.d === 'season') for (let i = 0; i < 20 && game.state.season && game.state.season.phase !== 'terminée'; i++) game.playMatch();
+    game.revision++;
+    toolbar.refresh(game);
+  });
+}
+if (location.hash === '#debug') toggleDebug();
 
 showCity();
 toolbar.refresh(game);
@@ -146,7 +221,11 @@ window.addEventListener('keydown', (e) => {
     rotation = (rotation + 1) % 4;
     refreshHover();
   }
-  if (e.key === 'Escape') toolbar.select(null);
+  if (e.key === 'Escape') {
+    toolbar.select(null);
+    franchise.toggle(false);
+  }
+  if (e.key === 'D' && e.shiftKey) toggleDebug();
 });
 world.controls.addEventListener('change', refreshHover);
 window.addEventListener('beforeunload', save);
@@ -160,7 +239,7 @@ let acc = 0;
 let uiAcc = 0;
 function loop(now: number): void {
   // Pas de temps fixe : la simulation ne dépend pas du nombre d'images par seconde.
-  acc += Math.min((now - last) / 1000, 1);
+  acc += Math.min((now - last) / 1000, 1) * speed;
   uiAcc += now - last;
   last = now;
   while (acc >= TICK) {
@@ -169,6 +248,8 @@ function loop(now: number): void {
   }
   if (uiAcc > 200) {
     toolbar.refresh(game);
+    franchise.refresh();
+    showEvents();
     if (tool && tool !== 'demolish') refreshHover();
     uiAcc = 0;
   }

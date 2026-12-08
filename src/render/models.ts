@@ -214,6 +214,75 @@ function tree(seed: number): THREE.Group {
   return g;
 }
 
+function bar(): THREE.Group {
+  const g = new THREE.Group();
+  g.add(box(1.8, 0.1, 1.8, M.paving, 0, 0, 0, 0.02));
+  g.add(box(1.5, 1.1, 1.2, M.brick, 0, 0.1, -0.2));
+  g.add(box(1.6, 0.1, 1.3, M.woodDark, 0, 1.2, -0.2));
+  // Grande vitrine et enseigne lumineuse
+  g.add(box(1.1, 0.55, 0.05, M.glass, 0, 0.35, 0.41, 0.01));
+  g.add(box(1.3, 0.2, 0.08, M.screen, 0, 0.98, 0.42, 0.02));
+  const awning = mesh(new THREE.PlaneGeometry(1.5, 0.45), M.awning, 0, 0.95, 0.6);
+  awning.rotation.x = -Math.PI / 2.6;
+  g.add(awning);
+  // Terrasse
+  for (const x of [-0.5, 0.5]) {
+    g.add(cyl(0.18, 0.18, 0.04, M.woodDark, x, 0.42, 0.7, 12));
+    g.add(cyl(0.025, 0.025, 0.32, M.metal, x, 0.1, 0.7, 6));
+  }
+  // Petit écran TV sur le toit
+  g.add(box(0.6, 0.38, 0.06, M.navy, 0.3, 1.3, -0.5, 0.02));
+  g.add(box(0.5, 0.28, 0.02, M.screen, 0.3, 1.35, -0.46, 0.005));
+  return g;
+}
+
+function radio(): THREE.Group {
+  const g = new THREE.Group();
+  g.add(box(1.8, 0.1, 1.8, M.paving, 0, 0, 0, 0.02));
+  g.add(box(1.1, 0.9, 1.0, M.white, -0.2, 0.1, 0.1));
+  g.add(box(1.2, 0.08, 1.1, M.navy, -0.2, 1.0, 0.1, 0.02));
+  g.add(box(0.7, 0.3, 0.05, M.orange, -0.2, 0.6, 0.62, 0.02));
+  g.add(box(0.3, 0.6, 0.05, M.woodDark, 0.15, 0.1, 0.62, 0.01));
+  // Pylône d'antenne en treillis
+  const h = 2.6;
+  for (const [x, z] of [[0.45, -0.45], [0.75, -0.45], [0.6, -0.2]]) {
+    const leg = mesh(new THREE.CylinderGeometry(0.02, 0.03, h, 5), M.metal, x, 0.1 + h / 2, z);
+    leg.rotation.z = (x - 0.6) * 0.3;
+    leg.rotation.x = (-0.35 - z) * 0.3;
+    g.add(leg);
+  }
+  for (let i = 1; i <= 4; i++) g.add(box(0.36 - i * 0.05, 0.03, 0.03, M.orange, 0.6, 0.1 + i * 0.55, -0.37, 0.01));
+  g.add(cyl(0.015, 0.015, 0.6, M.metal, 0.6, h + 0.1, -0.35, 5));
+  g.add(mesh(new THREE.SphereGeometry(0.06, 10, 8), M.screen, 0.6, h + 0.72, -0.35));
+  // Parabole
+  const dish = mesh(new THREE.SphereGeometry(0.28, 16, 8, 0, Math.PI * 2, 0, Math.PI / 3.2), M.white, -0.45, 1.45, -0.2);
+  dish.rotation.set(-0.9, 0.6, 0);
+  g.add(dish);
+  return g;
+}
+
+function training(): THREE.Group {
+  const g = new THREE.Group();
+  g.add(box(3.8, 0.1, 3.8, M.paving, 0, 0, 0, 0.02));
+  // Bâtiment moderne : socle vitré + étage en bois
+  g.add(box(3.2, 0.8, 1.6, M.glass, 0, 0.1, -0.9, 0.02));
+  g.add(box(3.3, 0.08, 1.7, M.concrete, 0, 0.9, -0.9, 0.02));
+  g.add(box(3.2, 0.7, 1.6, M.wood, 0, 0.98, -0.9, 0.03));
+  g.add(box(3.4, 0.1, 1.8, M.navy, 0, 1.68, -0.9, 0.02));
+  g.add(box(1.4, 0.22, 0.08, M.orange, 0, 1.25, -0.06, 0.02));
+  for (const x of [-1.5, -0.5, 0.5, 1.5]) g.add(cyl(0.05, 0.05, 0.8, M.concrete, x, 0.1, -0.08, 8));
+  // Demi-terrain extérieur avec un panier
+  g.add(box(3.2, 0.06, 1.6, [M.concrete, M.concrete, M.court, M.concrete, M.concrete, M.concrete], 0, 0.1, 0.95, 0.02));
+  const h = hoop(0, 1);
+  h.rotation.y = Math.PI / 2;
+  h.position.set(0, 0.1, 1.7);
+  g.add(h);
+  // Plots d'entraînement
+  for (const [x, z] of [[-1.1, 0.5], [-0.6, 0.9], [-1.1, 1.3], [1.1, 0.6], [0.8, 1.2]]) g.add(mesh(new THREE.ConeGeometry(0.07, 0.16, 8), M.orange, x, 0.24, z));
+  g.add(mesh(new THREE.SphereGeometry(0.12, 16, 12), M.ball, 0.4, 0.28, 0.7));
+  return g;
+}
+
 let treeSeed = 1;
 
 export function createBuilding(id: BuildingId): THREE.Group {
@@ -223,6 +292,9 @@ export function createBuilding(id: BuildingId): THREE.Group {
     case 'shop': return shop();
     case 'gym': return gym();
     case 'arena': return arena();
+    case 'bar': return bar();
+    case 'radio': return radio();
+    case 'training': return training();
     case 'tree': return tree(treeSeed++);
   }
 }

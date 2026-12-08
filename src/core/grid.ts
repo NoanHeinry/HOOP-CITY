@@ -65,6 +65,10 @@ export class CityGrid {
     return placement;
   }
 
+  all(): Placement[] {
+    return [...this.placements.values()];
+  }
+
   get count(): number {
     return this.placements.size;
   }

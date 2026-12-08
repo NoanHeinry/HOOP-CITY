@@ -1,6 +1,6 @@
 import data from './buildings.json';
 
-export type BuildingId = 'playground' | 'snack' | 'shop' | 'gym' | 'arena' | 'tree';
+export type BuildingId = 'playground' | 'snack' | 'shop' | 'bar' | 'gym' | 'radio' | 'training' | 'arena' | 'tree';
 
 export interface BuildingDef {
   id: BuildingId;
@@ -14,6 +14,10 @@ export interface BuildingDef {
   fansPerSec: number;
   /** Nombre de fans à atteindre pour débloquer le bâtiment. */
   unlockFans: number;
+  /** Bonus multiplicatif sur toute la production (0.08 = +8 %). */
+  productionBonus?: number;
+  /** Points ajoutés à la note de l'équipe. */
+  teamRating?: number;
 }
 
 /** Réglages d'équilibrage : tout vient du JSON, pour équilibrer sans toucher au code. */

@@ -11,6 +11,7 @@ export interface ToolbarCallbacks {
   onExport: () => string;
   onImport: (code: string) => string | null;
   onReset: () => void;
+  onFranchise: () => void;
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -20,7 +21,7 @@ export class Toolbar {
   private readonly buttons = new Map<string, HTMLButtonElement>();
   private readonly root: HTMLElement;
   private readonly cb: ToolbarCallbacks;
-  private readonly el: Record<'dollars' | 'dollarRate' | 'fans' | 'fanRate' | 'toast' | 'saved', HTMLElement>;
+  private readonly el: Record<'dollars' | 'dollarRate' | 'fans' | 'fanRate' | 'toast' | 'saved' | 'mult' | 'teamLine' | 'objective', HTMLElement>;
   private toastTimer = 0;
   private tool: Tool = null;
 
@@ -30,9 +31,12 @@ export class Toolbar {
     root.insertAdjacentHTML(
       'beforeend',
       `<div class="hud-title">
-         <div class="brand"><strong>Hoop City</strong><span>Prototype · J1</span></div>
+         <div class="brand"><strong>Hoop City</strong><span>Prototype · J2</span></div>
          <div class="res"><span class="lbl">Dollars</span><b id="dollars">0</b><small id="dollarRate"></small></div>
          <div class="res"><span class="lbl">Fans</span><b id="fans">0</b><small id="fanRate"></small></div>
+         <div class="mult" id="mult"></div>
+         <button class="franchise-btn" data-act="franchise"><strong>Franchise</strong><small id="teamLine"></small></button>
+         <div class="objective" id="objective"></div>
        </div>
        <div class="hud-presets"><button data-preset="day" class="on">Jour</button><button data-preset="sunset">Coucher de soleil</button><button data-preset="night">Nuit</button></div>
        <div class="hud-help">Clic : construire · Glisser : déplacer · Clic droit + glisser : tourner · Molette : zoom · R : pivoter · Échap : annuler
@@ -44,7 +48,7 @@ export class Toolbar {
        <dialog class="hud-dialog"><form method="dialog"><h3></h3><p></p><textarea rows="5" spellcheck="false"></textarea><div class="dialog-actions"></div></form></dialog>`,
     );
     const q = (id: string) => root.querySelector<HTMLElement>(`#${id}`)!;
-    this.el = { dollars: q('dollars'), dollarRate: q('dollarRate'), fans: q('fans'), fanRate: q('fanRate'), toast: q('toast'), saved: q('saved') };
+    this.el = { dollars: q('dollars'), dollarRate: q('dollarRate'), fans: q('fans'), fanRate: q('fanRate'), toast: q('toast'), saved: q('saved'), mult: q('mult'), teamLine: q('teamLine'), objective: q('objective') };
 
     const bar = root.querySelector('.hud-bar')!;
     for (const b of BUILDINGS) {
@@ -68,6 +72,7 @@ export class Toolbar {
         cb.onPreset(btn.dataset.preset as LightPreset);
       };
     });
+    root.querySelector<HTMLButtonElement>('[data-act=franchise]')!.onclick = () => cb.onFranchise();
     root.querySelector<HTMLButtonElement>('[data-act=export]')!.onclick = () => this.openExport();
     root.querySelector<HTMLButtonElement>('[data-act=import]')!.onclick = () => this.openImport();
     root.querySelector<HTMLButtonElement>('[data-act=reset]')!.onclick = () => this.openReset();
@@ -86,11 +91,30 @@ export class Toolbar {
     this.el.dollarRate.textContent = `+${formatNumber(r.dollarsPerSec)} $/s`;
     this.el.fans.textContent = formatNumber(game.state.fans);
     this.el.fanRate.textContent = `+${formatNumber(r.fansPerSec)} /s`;
+    const st = game.state;
+    this.el.mult.textContent = r.multiplier > 1.001 ? `Production ×${r.multiplier.toFixed(2).replace('.', ',')}${st.hype > 0.001 ? ` · hype +${Math.round(st.hype * 100)} %` : ''}` : '';
+    const s = st.season;
+    this.el.teamLine.textContent = !s
+      ? 'équipe fondée à 100 fans'
+      : s.phase === 'terminée'
+        ? `nouvelle saison dans ${Math.ceil(st.nextMatchIn)} s`
+        : `note ${game.rating()} · prochain match ${Math.ceil(st.nextMatchIn)} s`;
+    const o = game.currentObjective();
+    if (o) {
+      const [done, total] = o.progress(game);
+      const html = `<small>Objectif</small><span>${esc(o.text)}</span><div class="bar"><i style="width:${Math.round((100 * done) / total)}%"></i></div>${o.reward ? `<small>Récompense : ${formatNumber(o.reward)} $</small>` : ''}`;
+      if (this.el.objective.innerHTML !== html) this.el.objective.innerHTML = html;
+    } else this.el.objective.innerHTML = '';
     for (const b of BUILDINGS) {
       const btn = this.buttons.get(b.id)!;
       const unlocked = game.isUnlocked(b.id);
       const affordable = game.canAfford(b.id);
-      const prod = [b.dollarsPerSec ? `+${formatNumber(b.dollarsPerSec)} $/s` : '', b.fansPerSec ? `+${formatNumber(b.fansPerSec)} fans/s` : '']
+      const prod = [
+        b.dollarsPerSec ? `+${formatNumber(b.dollarsPerSec)} $/s` : '',
+        b.fansPerSec ? `+${formatNumber(b.fansPerSec)} fans/s` : '',
+        b.productionBonus ? `+${Math.round(b.productionBonus * 100)} % prod.` : '',
+        b.teamRating ? `+${b.teamRating} note` : '',
+      ]
         .filter(Boolean)
         .join(' · ') || 'décoration';
       const html = unlocked
@@ -107,7 +131,7 @@ export class Toolbar {
     this.el.toast.textContent = text;
     this.el.toast.className = `hud-toast show ${kind}`;
     clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => (this.el.toast.className = 'hud-toast'), 1800);
+    this.toastTimer = window.setTimeout(() => (this.el.toast.className = 'hud-toast'), 2800);
   }
 
   setSaved(text: string): void {
@@ -136,6 +160,14 @@ export class Toolbar {
     if (value !== null) area.select();
   }
 
+  /** Écran de retour : ce que la ville a produit pendant l'absence. */
+  showOffline(seconds: number, dollars: number, fans: number): void {
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const duree = h > 0 ? `${h} h ${m} min` : `${m} min`;
+    this.dialog('Pendant ton absence…', `Ta ville a tourné ${duree} sans toi : +${formatNumber(dollars)} $ et +${formatNumber(fans)} fans.`, null, []);
+  }
+
   private openExport(): void {
     const code = this.cb.onExport();
     this.dialog('Exporter la partie', 'Garde ce code pour retrouver ta ville sur un autre navigateur.', code, [
@@ -157,6 +189,10 @@ export class Toolbar {
         this.toast('Partie importée', 'good');
       }],
     ]);
+  }
+
+  confirm(title: string, text: string, label: string, onYes: () => void): void {
+    this.dialog(title, text, null, [[label, () => onYes()]]);
   }
 
   private openReset(): void {

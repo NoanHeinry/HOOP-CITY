@@ -24,4 +24,7 @@ npm run build    # version de production dans dist/
 
 - [x] J0 : prototype visuel
 - [x] J1 : boucle idle (dollars, fans, achats, sauvegarde)
-- [ ] J2 : équipe, matchs, saison, gains hors ligne, prestige
+- [x] J2 : équipe, matchs, saison, gains hors ligne, prestige, objectifs
+- [ ] J3 : ville visuelle (quartiers, adjacence, animations)
+
+Mode debug : ajouter `#debug` à l'adresse, ou Maj + D.
