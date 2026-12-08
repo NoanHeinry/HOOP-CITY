@@ -3,13 +3,20 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
-import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { setCityLights } from './models';
 
 export type LightPreset = 'day' | 'sunset' | 'night';
+export type Quality = 'low' | 'medium' | 'high';
+
+/** Réglages par niveau de qualité : le niveau bas vise un ordinateur modeste ou l'app Claude. */
+const QUALITY: Record<Quality, { pixelRatio: number; shadowMap: number; mirror: number; bloom: boolean; ao: boolean; samples: number }> = {
+  low: { pixelRatio: 1, shadowMap: 1024, mirror: 0, bloom: false, ao: false, samples: 0 },
+  medium: { pixelRatio: 1.5, shadowMap: 2048, mirror: 512, bloom: true, ao: false, samples: 2 },
+  high: { pixelRatio: 2, shadowMap: 4096, mirror: 1024, bloom: true, ao: true, samples: 4 },
+};
 
 interface Preset {
   sun: number;
@@ -85,33 +92,35 @@ function buildEnvironment(renderer: THREE.WebGLRenderer, p: Preset): THREE.Textu
   return tex;
 }
 
-/** Effet de vignettage : bords de l'image assombris, comme sur la référence. */
-const VignetteShader = {
-  uniforms: { tDiffuse: { value: null }, strength: { value: 0.8 } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader:
-    'uniform sampler2D tDiffuse; uniform float strength; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); float d = distance(vUv, vec2(0.5)); c.rgb *= mix(1.0, smoothstep(0.95, 0.25, d), strength); gl_FragColor = c; }',
-};
 
 export class World {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera: THREE.OrthographicCamera;
   readonly controls: OrbitControls;
-  private readonly composer: EffectComposer;
-  private readonly gtao: GTAOPass;
+  private composer: EffectComposer | null = null;
+  private gtao: GTAOPass | null = null;
+  private bloom: UnrealBloomPass | null = null;
+  private mirror: Reflector | null = null;
+  private readonly container: HTMLElement;
+  private quality: Quality = 'low';
+  private preset: Preset;
+  /** Rendu à la demande : on ne redessine que si quelque chose a changé. */
+  private dirty = true;
   private readonly sun: THREE.DirectionalLight;
   private readonly hemi: THREE.HemisphereLight;
   private readonly rim: THREE.DirectionalLight;
-  private readonly bloom: UnrealBloomPass;
   private readonly waterTint: THREE.MeshStandardMaterial;
   private readonly viewSize = 30;
 
-  constructor(container: HTMLElement) {
+  constructor(container: HTMLElement, quality: Quality = 'low') {
+    this.container = container;
+    this.preset = PRESETS.day;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     this.renderer.shadowMap.enabled = true;
+    // L'ombre du soleil n'est recalculée que quand la ville change, pas à chaque image.
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     container.appendChild(this.renderer.domElement);
@@ -136,7 +145,6 @@ export class World {
     // Éclairage : soleil chaud qui projette des ombres douces + lumière d'ambiance ciel/sol.
     this.sun = new THREE.DirectionalLight(0xffffff, 3);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(4096, 4096);
     this.sun.shadow.camera.left = this.sun.shadow.camera.bottom = -32;
     this.sun.shadow.camera.right = this.sun.shadow.camera.top = 32;
     this.sun.shadow.camera.far = 120;
@@ -153,17 +161,8 @@ export class World {
     this.scene.add(this.rim);
     this.scene.environmentIntensity = 0.85;
 
-    // L'eau autour de l'île : un vrai miroir (Reflector) sous une fine couche teintée
-    // qui reçoit l'ombre de la ville et le reflet du ciel.
-    const mirror = new Reflector(new THREE.PlaneGeometry(90, 90), {
-      clipBias: 0.003,
-      textureWidth: 1024,
-      textureHeight: 1024,
-      color: 0x8c9698,
-    });
-    mirror.rotation.x = -Math.PI / 2;
-    mirror.position.y = -1.25;
-    this.scene.add(mirror);
+    // L'eau autour de l'île : une couche teintée qui reçoit l'ombre de la ville et reflète le ciel.
+    // En qualité moyenne et haute, un vrai miroir (Reflector) dessous reflète aussi les bâtiments.
     this.waterTint = new THREE.MeshStandardMaterial({ color: 0x2e4c55, transparent: true, opacity: 0.55, roughness: 0.12, metalness: 0 });
     const water = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), this.waterTint);
     water.rotation.x = -Math.PI / 2;
@@ -172,28 +171,76 @@ export class World {
     this.scene.add(water);
     this.scene.background = new THREE.Color(0x1d2226);
 
-    const w = container.clientWidth;
-    const h = container.clientHeight;
-    const target = new THREE.WebGLRenderTarget(w, h, { samples: 4, type: THREE.HalfFloatType });
-    this.composer = new EffectComposer(this.renderer, target);
-    this.composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.gtao = new GTAOPass(this.scene, this.camera, w, h);
-    this.gtao.updateGtaoMaterial({ radius: 0.8, distanceFallOff: 1, thickness: 1.2 });
-    this.gtao.blendIntensity = 1;
-    this.composer.addPass(this.gtao);
-    // Halo lumineux sur les zones les plus claires (soleil sur le métal, lampadaires la nuit).
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.3, 0.55, 0.88);
-    this.composer.addPass(this.bloom);
-    this.composer.addPass(new ShaderPass(VignetteShader));
-    this.composer.addPass(new OutputPass());
-
+    this.setQuality(quality);
     this.setPreset('day');
-    window.addEventListener('resize', () => this.resize(container));
+    window.addEventListener('resize', () => this.resize());
+    this.controls.addEventListener('change', () => this.invalidate());
+  }
+
+  /** Demande un nouveau rendu ; `shadows` recalcule aussi l'ombre du soleil (ville modifiée). */
+  invalidate(shadows = false): void {
+    this.dirty = true;
+    if (shadows) this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  getQuality(): Quality {
+    return this.quality;
+  }
+
+  setQuality(q: Quality): void {
+    this.quality = q;
+    const c = QUALITY[q];
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    const ratio = Math.min(window.devicePixelRatio, c.pixelRatio);
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(w, h);
+
+    this.sun.shadow.map?.dispose();
+    this.sun.shadow.map = null;
+    this.sun.shadow.mapSize.set(c.shadowMap, c.shadowMap);
+
+    if (this.mirror) {
+      this.scene.remove(this.mirror);
+      this.mirror.dispose();
+      this.mirror = null;
+    }
+    if (c.mirror > 0) {
+      this.mirror = new Reflector(new THREE.PlaneGeometry(90, 90), { clipBias: 0.003, textureWidth: c.mirror, textureHeight: c.mirror, color: 0x8c9698 });
+      this.mirror.rotation.x = -Math.PI / 2;
+      this.mirror.position.y = -1.25;
+      this.scene.add(this.mirror);
+    }
+    this.waterTint.opacity = c.mirror > 0 ? 0.55 : 0.9;
+
+    this.composer?.dispose();
+    this.composer = null;
+    this.gtao = null;
+    this.bloom = null;
+    if (c.bloom || c.ao) {
+      const target = new THREE.WebGLRenderTarget(w, h, { samples: c.samples, type: THREE.HalfFloatType });
+      this.composer = new EffectComposer(this.renderer, target);
+      this.composer.setPixelRatio(ratio);
+      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      if (c.ao) {
+        this.gtao = new GTAOPass(this.scene, this.camera, w, h);
+        this.gtao.updateGtaoMaterial({ radius: 0.8, distanceFallOff: 1, thickness: 1.2 });
+        this.gtao.blendIntensity = 1;
+        this.composer.addPass(this.gtao);
+      }
+      if (c.bloom) {
+        // Halo lumineux sur les zones les plus claires (soleil sur le métal, lampadaires la nuit).
+        this.bloom = new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), this.preset.bloom, 0.55, 0.88);
+        this.composer.addPass(this.bloom);
+      }
+      this.composer.addPass(new OutputPass());
+    }
+    this.invalidate(true);
   }
 
   setPreset(name: LightPreset): void {
     const p = PRESETS[name];
+    this.preset = p;
     this.sun.color.setHex(p.sun);
     this.sun.intensity = p.sunIntensity;
     this.sun.position.set(...p.sunPos);
@@ -203,22 +250,27 @@ export class World {
     this.rim.color.setHex(p.rim);
     this.rim.intensity = p.rimIntensity;
     this.waterTint.color.setHex(p.water);
-    this.bloom.strength = p.bloom;
+    if (this.bloom) this.bloom.strength = p.bloom;
     this.renderer.toneMappingExposure = p.exposure;
     const old = this.scene.environment;
     this.scene.environment = buildEnvironment(this.renderer, p);
     old?.dispose();
     setCityLights(p.cityLights);
+    this.invalidate(true);
   }
 
+  /** Appelé à chaque image : ne dessine que si la vue ou la ville a changé. */
   render(): void {
-    this.controls.update();
-    this.composer.render();
+    const moved = this.controls.update();
+    if (!moved && !this.dirty) return;
+    this.dirty = false;
+    if (this.composer) this.composer.render();
+    else this.renderer.render(this.scene, this.camera);
   }
 
-  private resize(container: HTMLElement): void {
-    const w = container.clientWidth;
-    const h = container.clientHeight;
+  private resize(): void {
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
     const aspect = w / h;
     const v = this.viewSize / 2;
     this.camera.left = -v * aspect;
@@ -227,7 +279,8 @@ export class World {
     this.camera.bottom = -v;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
-    this.composer.setSize(w, h);
-    this.bloom.setSize(w, h);
+    this.composer?.setSize(w, h);
+    this.bloom?.setSize(w / 2, h / 2);
+    this.invalidate();
   }
 }

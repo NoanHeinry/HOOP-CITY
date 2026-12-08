@@ -3,7 +3,7 @@ import './style.css';
 import { Game } from './core/game';
 import { getBuilding } from './data/buildings';
 import { CityView } from './render/cityView';
-import { World } from './render/scene';
+import { World, type Quality } from './render/scene';
 import { clearLocal, exportSave, importSave, loadLocal, saveLocal } from './save/save';
 import { FranchisePanel } from './ui/franchise';
 import { Toolbar, type Tool } from './ui/toolbar';
@@ -13,11 +13,21 @@ const TICK = 0.1; // le noyau avance par pas fixes de 100 ms
 const AUTOSAVE_MS = 30_000;
 const app = document.querySelector<HTMLDivElement>('#app')!;
 
-const world = new World(app);
+const QUALITY_KEY = 'hoop-city-quality';
+const savedQuality = (() => {
+  try {
+    return localStorage.getItem(QUALITY_KEY) as Quality | null;
+  } catch {
+    return null;
+  }
+})();
+const world = new World(app, savedQuality ?? 'low');
+app.insertAdjacentHTML('beforeend', '<div class="vignette"></div>');
 const loaded = loadLocal();
 let game = new Game(loaded?.state);
 let speed = 1;
 const city = new CityView(world.scene, game.grid.width, game.grid.depth);
+city.onChange = (shadows) => world.invalidate(shadows);
 
 let tool: Tool = null;
 let rotation = 0;
@@ -51,6 +61,15 @@ const toolbar = new Toolbar(app, {
     refreshHover();
   },
   onPreset: (p) => world.setPreset(p),
+  onQuality: (q) => {
+    world.setQuality(q);
+    try {
+      localStorage.setItem(QUALITY_KEY, q);
+    } catch {
+      /* réglage non mémorisé */
+    }
+  },
+  quality: savedQuality ?? 'low',
   onExport: () => exportSave(game.state),
   onImport: (code) => {
     try {

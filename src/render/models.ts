@@ -40,7 +40,11 @@ const lamps: THREE.PointLight[] = [];
 
 /** Règle les éclairages artificiels : 0 = éteints (jour), 1 = allumés à fond (nuit). */
 export function setCityLights(level: number): void {
-  for (const l of lamps) l.intensity = 18 * level;
+  // Lampes éteintes = lumières retirées du calcul : le jour, elles ne coûtent rien.
+  for (const l of lamps) {
+    l.intensity = 18 * level;
+    l.visible = level > 0;
+  }
   M.lampGlass.emissiveIntensity = 0.3 + 4 * level;
   M.glass.emissiveIntensity = 0.05 + 1.6 * level;
   M.screen.emissiveIntensity = 1.2 + 1.5 * level;

@@ -1,6 +1,12 @@
 import { BUILDINGS, type BuildingDef, type BuildingId } from '../data/buildings';
+
+/** Couleur de la tuile d'icône de chaque bâtiment. */
+const COLORS: Record<BuildingId, string> = {
+  snack: '#e0702f', playground: '#d99a2b', shop: '#3a8fd9', bar: '#c2553a', gym: '#8a5cd6',
+  radio: '#d6457a', training: '#2fa36f', arena: '#c9a227', tree: '#5c9e3a',
+};
 import type { Game } from '../core/game';
-import type { LightPreset } from '../render/scene';
+import type { LightPreset, Quality } from '../render/scene';
 import { formatNumber } from '../utils/format';
 import { buildingIcon, ICON } from './icons';
 
@@ -9,6 +15,8 @@ export type Tool = BuildingId | 'demolish' | null;
 export interface ToolbarCallbacks {
   onTool: (tool: Tool) => void;
   onPreset: (preset: LightPreset) => void;
+  onQuality: (quality: Quality) => void;
+  quality: Quality;
   onExport: () => string;
   onImport: (code: string) => string | null;
   onReset: () => void;
@@ -48,38 +56,40 @@ export class Toolbar {
     this.q = <T extends HTMLElement = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
     root.insertAdjacentHTML(
       'beforeend',
-      `<header class="topbar">
-         <span class="logo">Hoop<b>City</b></span>
-         <div class="stat" title="Dollars">${ICON.coins(18)}<b id="dollars">0</b><small id="dollarRate"></small></div>
-         <div class="stat fans" title="Fans">${ICON.fans(18)}<b id="fans">0</b><small id="fanRate"></small></div>
-         <div class="stat hype" id="hype" title="Hype : bonus de production gagné par les victoires" hidden>${ICON.hype(16)}<b></b></div>
-         <span class="grow"></span>
-         <button class="pill team" data-act="franchise" title="Franchise : équipe, saison, recrutement, héritage">${ICON.trophy(16)}<span id="teamLine"></span></button>
-         <button class="icon-btn" data-act="menu" aria-label="Réglages">${ICON.settings(20)}</button>
-       </header>
-       <button class="objective" id="objective" title="Objectif en cours"></button>
+      `<aside class="col left">
+         <div class="tile res" title="Dollars"><i class="ic" style="--c:#c9a227">${ICON.coins(18)}</i><b id="dollars">0</b><small id="dollarRate"></small></div>
+         <div class="tile res" title="Fans"><i class="ic" style="--c:#3a8fd9">${ICON.fans(18)}</i><b id="fans">0</b><small id="fanRate"></small></div>
+         <div class="tile res" id="hype" title="Hype : bonus de production gagné par les victoires" hidden><i class="ic" style="--c:#e0702f">${ICON.hype(18)}</i><b></b></div>
+         <button class="tile res link" data-act="franchise" title="Franchise : équipe, saison, recrutement, héritage"><i class="ic" style="--c:#8a5cd6">${ICON.trophy(18)}</i><b id="teamLine">Franchise</b></button>
+         <button class="tile res objective" id="objective" title="Objectif en cours"></button>
+       </aside>
+       <aside class="col right">
+         <div class="col-title">${ICON.build(14)} Construire</div>
+         <div class="cards"></div>
+         <div class="tip" id="tip" hidden></div>
+       </aside>
+       <div class="corner">
+         <button class="sq danger" data-act="demolish" title="Démolir (rembourse 50 %)" aria-label="Démolir">${ICON.demolish(18)}</button>
+         <button class="sq" data-act="menu" title="Réglages" aria-label="Réglages">${ICON.settings(18)}</button>
+       </div>
        <div class="menu" hidden>
          <section><h5>Ambiance</h5><div class="seg">
-           <button data-preset="day" class="on">${ICON.day(16)}Jour</button><button data-preset="sunset">${ICON.sunset(16)}Soir</button><button data-preset="night">${ICON.night(16)}Nuit</button>
+           <button data-preset="day" class="on">${ICON.day(14)}Jour</button><button data-preset="sunset">${ICON.sunset(14)}Soir</button><button data-preset="night">${ICON.night(14)}Nuit</button>
          </div></section>
+         <section><h5>Qualité graphique</h5><div class="seg">
+           <button data-quality="low">Basse</button><button data-quality="medium">Moyenne</button><button data-quality="high">Haute</button>
+         </div><small>Basse : plus fluide. Haute : reflets dans l'eau, halo et ombrage doux.</small></section>
          <section><h5>Partie</h5>
-           <button class="row" data-act="export">${ICON.download(16)}Exporter la sauvegarde</button>
-           <button class="row" data-act="import">${ICON.upload(16)}Importer une sauvegarde</button>
-           <button class="row danger" data-act="reset">${ICON.reset(16)}Nouvelle partie</button>
+           <button class="row" data-act="export">${ICON.download(14)}Exporter la sauvegarde</button>
+           <button class="row" data-act="import">${ICON.upload(14)}Importer une sauvegarde</button>
+           <button class="row danger" data-act="reset">${ICON.reset(14)}Nouvelle partie</button>
            <small id="saved"></small>
          </section>
-         <section><h5>${ICON.keys(14)} Commandes</h5>
+         <section><h5>${ICON.keys(12)} Commandes</h5>
            <dl><dt>Clic</dt><dd>construire</dd><dt>Glisser</dt><dd>déplacer la vue</dd><dt>Clic droit</dt><dd>tourner la vue</dd><dt>Molette</dt><dd>zoom</dd><dt>R</dt><dd>pivoter le bâtiment</dd><dt>Échap</dt><dd>annuler</dd></dl>
          </section>
        </div>
        <div class="toast" id="toast"></div>
-       <div class="dock">
-         <div class="tray" hidden><div class="tip" id="tip"></div><div class="cards"></div></div>
-         <div class="dock-row">
-           <button class="fab" data-act="build" aria-label="Construire">${ICON.build(24)}<span>Construire</span></button>
-           <button class="round danger" data-act="demolish" title="Démolir (rembourse 50 %)" aria-label="Démolir">${ICON.demolish(20)}</button>
-         </div>
-       </div>
        <dialog class="hud-dialog"><form method="dialog"><h3></h3><p></p><textarea rows="5" spellcheck="false"></textarea><div class="dialog-actions"></div></form></dialog>`,
     );
 
@@ -88,6 +98,7 @@ export class Toolbar {
       const card = document.createElement('button');
       card.className = 'card';
       card.dataset.id = b.id;
+      card.style.setProperty('--c', COLORS[b.id]);
       card.onclick = () => this.select(this.tool === b.id ? null : b.id);
       card.onmouseenter = () => this.showTip(b.id);
       card.onfocus = () => this.showTip(b.id);
@@ -96,6 +107,13 @@ export class Toolbar {
     }
     cards.onmouseleave = () => this.showTip(this.tool && this.tool !== 'demolish' ? this.tool : null);
 
+    root.querySelectorAll<HTMLButtonElement>('[data-quality]').forEach((btn) => {
+      btn.classList.toggle('on', btn.dataset.quality === cb.quality);
+      btn.onclick = () => {
+        root.querySelectorAll('[data-quality]').forEach((b) => b.classList.toggle('on', b === btn));
+        cb.onQuality(btn.dataset.quality as Quality);
+      };
+    });
     root.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((btn) => {
       btn.onclick = () => {
         root.querySelectorAll('[data-preset]').forEach((b) => b.classList.remove('on'));
@@ -109,9 +127,9 @@ export class Toolbar {
     on('export', () => this.openExport());
     on('import', () => this.openImport());
     on('reset', () => this.openReset());
-    on('build', () => this.toggleTray());
     on('demolish', () => this.select(this.tool === 'demolish' ? null : 'demolish'));
     this.q('#objective').onclick = () => this.q('#objective').classList.toggle('open');
+    void esc;
     // Un clic ailleurs ferme le menu des réglages.
     document.addEventListener('pointerdown', (e) => {
       const menu = this.q('.menu');
@@ -124,21 +142,15 @@ export class Toolbar {
     menu.hidden = !(force ?? menu.hidden);
   }
 
+  /** Compatibilité : la colonne de construction reste toujours visible. */
   toggleTray(force?: boolean): void {
-    const tray = this.q('.tray');
-    tray.hidden = !(force ?? tray.hidden);
-    this.q('[data-act=build]').classList.toggle('on', !tray.hidden);
-    if (tray.hidden && this.tool !== 'demolish') this.select(null);
+    if (force === false) this.select(null);
   }
 
   select(tool: Tool): void {
     this.tool = tool;
     this.cards.forEach((c, id) => c.classList.toggle('on', id === tool));
     this.q('[data-act=demolish]').classList.toggle('on', tool === 'demolish');
-    if (tool === 'demolish') {
-      this.q('.tray').hidden = true;
-      this.q('[data-act=build]').classList.remove('on');
-    }
     this.showTip(tool && tool !== 'demolish' ? tool : null);
     this.cb.onTool(tool);
   }
@@ -147,10 +159,8 @@ export class Toolbar {
     const tip = this.q('#tip');
     const g = this.lastGame;
     const b = id ? BUILDINGS.find((x) => x.id === id) : null;
-    if (!b || !g) {
-      tip.innerHTML = '<span class="muted">Choisis un bâtiment, puis clique sur la ville. R pour pivoter.</span>';
-      return;
-    }
+    tip.hidden = !b || !g;
+    if (!b || !g) return;
     const unlocked = g.isUnlocked(b.id);
     tip.innerHTML = `<strong>${esc(b.name)}</strong><span>${production(b)}</span><span class="muted">${esc(b.description)} · ${b.size}×${b.size}${
       unlocked ? '' : ` · se débloque à ${formatNumber(b.unlockFans)} fans`
@@ -166,7 +176,7 @@ export class Toolbar {
       const el = this.q(sel);
       if (el.textContent !== text) el.textContent = text;
     };
-    set('#dollars', formatNumber(st.dollars));
+    set('#dollars', `${formatNumber(st.dollars)} $`);
     set('#dollarRate', `+${formatNumber(r.dollarsPerSec)}/s`);
     set('#fans', formatNumber(st.fans));
     set('#fanRate', `+${formatNumber(r.fansPerSec)}/s`);
@@ -176,7 +186,7 @@ export class Toolbar {
     const s = st.season;
     set(
       '#teamLine',
-      !s ? 'Franchise' : s.phase === 'terminée' ? `Nouvelle saison · ${Math.ceil(st.nextMatchIn)} s` : `Note ${game.rating()} · match ${Math.ceil(st.nextMatchIn)} s`,
+      !s ? 'Franchise' : s.phase === 'terminée' ? `Saison · ${Math.ceil(st.nextMatchIn)} s` : `${game.rating()} · ${Math.ceil(st.nextMatchIn)} s`,
     );
 
     const o = game.currentObjective();
@@ -184,9 +194,9 @@ export class Toolbar {
     obj.hidden = !o;
     if (o) {
       const [done, total] = o.progress(game);
-      const html = `${ICON.target(16)}<span class="txt">${esc(o.text)}</span><i class="ring" style="--p:${Math.round((100 * done) / total)}"></i><small>${
-        o.reward ? `Récompense : ${formatNumber(o.reward)} $` : ''
-      }</small>`;
+      const html = `<i class="ic" style="--c:#2fa36f">${ICON.target(18)}</i><b>${formatNumber(done)} / ${formatNumber(total)}</b><span class="txt">${esc(o.text)}${
+        o.reward ? ` · ${formatNumber(o.reward)} $` : ''
+      }</span><i class="bar" style="--p:${Math.round((100 * done) / total)}%"></i>`;
       if (obj.dataset.html !== html) {
         obj.dataset.html = html;
         obj.innerHTML = html;
@@ -196,7 +206,9 @@ export class Toolbar {
     for (const b of BUILDINGS) {
       const card = this.cards.get(b.id)!;
       const unlocked = game.isUnlocked(b.id);
-      const html = `${buildingIcon(b.id)}<span class="price">${unlocked ? `${formatNumber(game.nextCost(b.id))} $` : `${ICON.lock(12)}${formatNumber(b.unlockFans)}`}</span>`;
+      const html = `<i class="ic">${buildingIcon(b.id, 18)}</i><span class="cnt">${game.owned(b.id)}</span><span class="price">${
+        unlocked ? `${formatNumber(game.nextCost(b.id))} $` : `${ICON.lock(11)} ${formatNumber(b.unlockFans)} fans`
+      }</span><span class="plus">+</span>`;
       if (card.dataset.html !== html) {
         card.dataset.html = html;
         card.innerHTML = html;

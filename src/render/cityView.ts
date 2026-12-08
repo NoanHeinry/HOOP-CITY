@@ -28,6 +28,8 @@ export class CityView {
   private readonly groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private readonly raycaster = new THREE.Raycaster();
 
+  /** Prévient le moteur qu'il faut redessiner (et recalculer les ombres si `shadows`). */
+  onChange: (shadows: boolean) => void = () => {};
   private readonly width: number;
   private readonly depth: number;
 
@@ -65,6 +67,7 @@ export class CityView {
   }
 
   add(p: Placement, animate = true): void {
+    this.onChange(true);
     const obj = createBuilding(p.buildingId);
     obj.position.copy(this.center(p.x, p.z, p.size));
     obj.rotation.y = (p.rotation * Math.PI) / 2;
@@ -77,6 +80,7 @@ export class CityView {
   }
 
   remove(p: Placement): void {
+    this.onChange(true);
     const obj = this.objects.get(p.id);
     if (!obj) return;
     this.objects.delete(p.id);
@@ -85,12 +89,14 @@ export class CityView {
 
   /** Retire tous les bâtiments (nouvelle partie, import). */
   clear(): void {
+    this.onChange(true);
     for (const obj of this.objects.values()) this.root.remove(obj);
     this.objects.clear();
   }
 
   /** Aperçu du bâtiment à poser : vert si la place est libre, rouge sinon. */
   showGhost(id: BuildingId | null, x = 0, z = 0, size = 1, rotation = 0, ok = true): void {
+    this.onChange(false);
     if (id !== this.ghostId) {
       if (this.ghost) this.root.remove(this.ghost);
       this.ghost = null;
@@ -115,11 +121,13 @@ export class CityView {
   }
 
   hideGhost(): void {
+    this.onChange(false);
     if (this.ghost) this.ghost.visible = false;
   }
 
   /** Surligne une emprise au sol (rouge pour la démolition, blanc sinon). */
   showHighlight(x: number, z: number, size: number, danger: boolean): void {
+    this.onChange(false);
     this.highlight.visible = true;
     this.highlight.position.copy(this.center(x, z, size)).setY(0.02);
     this.highlight.scale.set(size * TILE, size * TILE, 1);
@@ -127,10 +135,12 @@ export class CityView {
   }
 
   hideHighlight(): void {
+    this.onChange(false);
     this.highlight.visible = false;
   }
 
   update(now: number): void {
+    if (this.anims.length) this.onChange(true);
     for (let i = this.anims.length - 1; i >= 0; i--) {
       const a = this.anims[i];
       const t = Math.min((now - a.start) / a.duration, 1);
