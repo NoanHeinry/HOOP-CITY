@@ -83,6 +83,12 @@ export class CityView {
     this.anims.push({ object: obj, from: 1, to: 0.001, start: performance.now(), duration: 220, done: () => this.root.remove(obj) });
   }
 
+  /** Retire tous les bâtiments (nouvelle partie, import). */
+  clear(): void {
+    for (const obj of this.objects.values()) this.root.remove(obj);
+    this.objects.clear();
+  }
+
   /** Aperçu du bâtiment à poser : vert si la place est libre, rouge sinon. */
   showGhost(id: BuildingId | null, x = 0, z = 0, size = 1, rotation = 0, ok = true): void {
     if (id !== this.ghostId) {

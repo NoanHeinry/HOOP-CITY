@@ -1,34 +1,54 @@
 import { BUILDINGS, type BuildingId } from '../data/buildings';
+import type { Game } from '../core/game';
 import type { LightPreset } from '../render/scene';
+import { formatNumber } from '../utils/format';
 
 export type Tool = BuildingId | 'demolish' | null;
 
 export interface ToolbarCallbacks {
   onTool: (tool: Tool) => void;
   onPreset: (preset: LightPreset) => void;
+  onExport: () => string;
+  onImport: (code: string) => string | null;
+  onReset: () => void;
 }
 
-/** Interface HTML par-dessus la scène 3D : barre de construction, ambiance, aide. */
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** Interface HTML par-dessus la scène 3D : ressources, barre de construction, ambiance, sauvegarde. */
 export class Toolbar {
   private readonly buttons = new Map<string, HTMLButtonElement>();
-  private readonly counter: HTMLElement;
-  private tool: Tool = null;
+  private readonly root: HTMLElement;
   private readonly cb: ToolbarCallbacks;
+  private readonly el: Record<'dollars' | 'dollarRate' | 'fans' | 'fanRate' | 'toast' | 'saved', HTMLElement>;
+  private toastTimer = 0;
+  private tool: Tool = null;
 
   constructor(root: HTMLElement, cb: ToolbarCallbacks) {
+    this.root = root;
     this.cb = cb;
     root.insertAdjacentHTML(
       'beforeend',
-      `<div class="hud-title"><strong>Hoop City</strong><span>Prototype visuel · J0</span><span id="count">0 bâtiment</span></div>
+      `<div class="hud-title">
+         <div class="brand"><strong>Hoop City</strong><span>Prototype · J1</span></div>
+         <div class="res"><span class="lbl">Dollars</span><b id="dollars">0</b><small id="dollarRate"></small></div>
+         <div class="res"><span class="lbl">Fans</span><b id="fans">0</b><small id="fanRate"></small></div>
+       </div>
        <div class="hud-presets"><button data-preset="day" class="on">Jour</button><button data-preset="sunset">Coucher de soleil</button><button data-preset="night">Nuit</button></div>
-       <div class="hud-help">Clic : construire · Glisser : déplacer · Clic droit + glisser : tourner · Molette : zoom · R : pivoter · Échap : annuler</div>
-       <div class="hud-bar"></div>`,
+       <div class="hud-help">Clic : construire · Glisser : déplacer · Clic droit + glisser : tourner · Molette : zoom · R : pivoter · Échap : annuler
+         <div class="save-row"><button data-act="export">Exporter</button><button data-act="import">Importer</button><button data-act="reset">Nouvelle partie</button></div>
+         <small id="saved"></small>
+       </div>
+       <div class="hud-toast" id="toast"></div>
+       <div class="hud-bar"></div>
+       <dialog class="hud-dialog"><form method="dialog"><h3></h3><p></p><textarea rows="5" spellcheck="false"></textarea><div class="dialog-actions"></div></form></dialog>`,
     );
-    this.counter = root.querySelector('#count')!;
+    const q = (id: string) => root.querySelector<HTMLElement>(`#${id}`)!;
+    this.el = { dollars: q('dollars'), dollarRate: q('dollarRate'), fans: q('fans'), fanRate: q('fanRate'), toast: q('toast'), saved: q('saved') };
+
     const bar = root.querySelector('.hud-bar')!;
     for (const b of BUILDINGS) {
       const btn = document.createElement('button');
-      btn.innerHTML = `<strong>${b.name}</strong><small>${b.size} × ${b.size}</small>`;
       btn.title = b.description;
       btn.onclick = () => this.select(this.tool === b.id ? null : b.id);
       bar.appendChild(btn);
@@ -36,7 +56,7 @@ export class Toolbar {
     }
     const demolish = document.createElement('button');
     demolish.className = 'danger';
-    demolish.innerHTML = '<strong>Démolir</strong><small>clic sur un bâtiment</small>';
+    demolish.innerHTML = '<strong>Démolir</strong><small>rembourse 50 %</small>';
     demolish.onclick = () => this.select(this.tool === 'demolish' ? null : 'demolish');
     bar.appendChild(demolish);
     this.buttons.set('demolish', demolish);
@@ -48,6 +68,9 @@ export class Toolbar {
         cb.onPreset(btn.dataset.preset as LightPreset);
       };
     });
+    root.querySelector<HTMLButtonElement>('[data-act=export]')!.onclick = () => this.openExport();
+    root.querySelector<HTMLButtonElement>('[data-act=import]')!.onclick = () => this.openImport();
+    root.querySelector<HTMLButtonElement>('[data-act=reset]')!.onclick = () => this.openReset();
   }
 
   select(tool: Tool): void {
@@ -56,7 +79,89 @@ export class Toolbar {
     this.cb.onTool(tool);
   }
 
-  setCount(n: number): void {
-    this.counter.textContent = `${n} bâtiment${n > 1 ? 's' : ''}`;
+  /** Met à jour compteurs et boutons (appelé quelques fois par seconde). */
+  refresh(game: Game): void {
+    const r = game.rates();
+    this.el.dollars.textContent = `${formatNumber(game.state.dollars)} $`;
+    this.el.dollarRate.textContent = `+${formatNumber(r.dollarsPerSec)} $/s`;
+    this.el.fans.textContent = formatNumber(game.state.fans);
+    this.el.fanRate.textContent = `+${formatNumber(r.fansPerSec)} /s`;
+    for (const b of BUILDINGS) {
+      const btn = this.buttons.get(b.id)!;
+      const unlocked = game.isUnlocked(b.id);
+      const affordable = game.canAfford(b.id);
+      const prod = [b.dollarsPerSec ? `+${formatNumber(b.dollarsPerSec)} $/s` : '', b.fansPerSec ? `+${formatNumber(b.fansPerSec)} fans/s` : '']
+        .filter(Boolean)
+        .join(' · ') || 'décoration';
+      const html = unlocked
+        ? `<strong>${esc(b.name)}</strong><span class="cost">${formatNumber(game.nextCost(b.id))} $</span><small>${prod} · ${b.size}×${b.size}</small>`
+        : `<strong>${esc(b.name)}</strong><span class="cost">verrouillé</span><small>à ${formatNumber(b.unlockFans)} fans</small>`;
+      if (btn.innerHTML !== html) btn.innerHTML = html;
+      btn.classList.toggle('locked', !unlocked);
+      btn.classList.toggle('poor', unlocked && !affordable);
+      btn.disabled = !unlocked;
+    }
+  }
+
+  toast(text: string, kind: 'info' | 'bad' | 'good' = 'info'): void {
+    this.el.toast.textContent = text;
+    this.el.toast.className = `hud-toast show ${kind}`;
+    clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => (this.el.toast.className = 'hud-toast'), 1800);
+  }
+
+  setSaved(text: string): void {
+    this.el.saved.textContent = text;
+  }
+
+  private dialog(title: string, text: string, value: string | null, actions: [string, () => boolean | void][]): void {
+    const dlg = this.root.querySelector<HTMLDialogElement>('.hud-dialog')!;
+    dlg.querySelector('h3')!.textContent = title;
+    dlg.querySelector('p')!.textContent = text;
+    const area = dlg.querySelector('textarea')!;
+    area.style.display = value === null ? 'none' : '';
+    area.value = value ?? '';
+    const box = dlg.querySelector('.dialog-actions')!;
+    box.innerHTML = '';
+    for (const [label, fn] of [...actions, ['Fermer', () => true] as [string, () => boolean]]) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.onclick = () => {
+        if (fn() !== false) dlg.close();
+      };
+      box.appendChild(b);
+    }
+    dlg.showModal();
+    if (value !== null) area.select();
+  }
+
+  private openExport(): void {
+    const code = this.cb.onExport();
+    this.dialog('Exporter la partie', 'Garde ce code pour retrouver ta ville sur un autre navigateur.', code, [
+      ['Copier', () => {
+        navigator.clipboard?.writeText(code).then(() => this.toast('Code copié', 'good'), () => this.toast('Copie refusée : sélectionne le texte', 'bad'));
+      }],
+    ]);
+  }
+
+  private openImport(): void {
+    this.dialog('Importer une partie', 'Colle un code exporté. La partie actuelle sera remplacée.', '', [
+      ['Importer', () => {
+        const area = this.root.querySelector<HTMLTextAreaElement>('.hud-dialog textarea')!;
+        const error = this.cb.onImport(area.value);
+        if (error) {
+          this.toast(error, 'bad');
+          return false;
+        }
+        this.toast('Partie importée', 'good');
+      }],
+    ]);
+  }
+
+  private openReset(): void {
+    this.dialog('Nouvelle partie', 'Toute la ville et les ressources seront effacées. Exporte d’abord si tu veux garder cette partie.', null, [
+      ['Tout recommencer', () => this.cb.onReset()],
+    ]);
   }
 }

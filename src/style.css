@@ -17,9 +17,14 @@ button { font: inherit; color: inherit; cursor: pointer; }
   border-radius: 12px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
 }
-.hud-title { top: 16px; left: 16px; padding: 12px 16px; display: flex; flex-direction: column; gap: 2px; }
-.hud-title strong { font-size: 20px; letter-spacing: 0.5px; color: #ffb36b; }
-.hud-title span { font-size: 12px; opacity: 0.8; }
+.hud-title { top: 16px; left: 16px; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; min-width: 200px; }
+.brand { display: flex; flex-direction: column; }
+.brand strong { font-size: 20px; letter-spacing: 0.5px; color: #ffb36b; }
+.brand span { font-size: 12px; opacity: 0.75; }
+.res { display: grid; grid-template-columns: 1fr auto; align-items: baseline; column-gap: 12px; }
+.res .lbl { font-size: 12px; opacity: 0.75; }
+.res b { font-size: 22px; font-variant-numeric: tabular-nums; text-align: right; }
+.res small { grid-column: 2; font-size: 12px; color: #9be36b; text-align: right; font-variant-numeric: tabular-nums; }
 .hud-presets { top: 16px; right: 16px; padding: 6px; display: flex; gap: 6px; }
 .hud-presets button, .hud-bar button {
   background: rgba(255, 255, 255, 0.06);
@@ -32,7 +37,28 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .hud-presets button.on, .hud-bar button.on { background: rgba(217, 102, 43, 0.35); border-color: #d9662b; }
 .hud-help { top: 76px; right: 16px; max-width: 280px; padding: 10px 12px; font-size: 12px; line-height: 1.5; opacity: 0.85; }
 .hud-bar { bottom: 16px; left: 50%; transform: translateX(-50%); padding: 8px; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: calc(100% - 32px); }
-.hud-bar button { display: flex; flex-direction: column; align-items: flex-start; min-width: 110px; }
+.hud-bar button { display: flex; flex-direction: column; align-items: flex-start; min-width: 130px; text-align: left; }
 .hud-bar button:hover { transform: translateY(-2px); }
 .hud-bar button small { font-size: 11px; opacity: 0.7; }
+.hud-bar button .cost { font-size: 13px; color: #ffcf8a; font-variant-numeric: tabular-nums; }
+.hud-bar button.poor .cost { color: #ff8a7a; }
+.hud-bar button.poor { opacity: 0.75; }
+.hud-bar button.locked { opacity: 0.45; cursor: not-allowed; }
+.hud-bar button.locked .cost { color: inherit; }
+.save-row { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.save-row button { background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 6px; padding: 4px 8px; font-size: 12px; }
+.save-row button:hover { background: rgba(255, 255, 255, 0.16); }
+.hud-help small { display: block; margin-top: 6px; opacity: 0.7; }
+.hud-toast { position: absolute; left: 50%; bottom: 150px; transform: translate(-50%, 10px); padding: 8px 14px; border-radius: 999px; background: rgba(30, 26, 20, 0.8); border: 1px solid rgba(255, 220, 170, 0.2); font-size: 14px; opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s; white-space: nowrap; }
+.hud-toast.show { opacity: 1; transform: translate(-50%, 0); }
+.hud-toast.good { border-color: #6fbf4a; }
+.hud-toast.bad { border-color: #e0483b; color: #ffb3a8; }
+.hud-dialog { background: #2a241c; color: #f4efe4; border: 1px solid rgba(255, 220, 170, 0.25); border-radius: 14px; padding: 20px; width: min(460px, calc(100% - 32px)); }
+.hud-dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+.hud-dialog h3 { margin: 0 0 6px; color: #ffb36b; }
+.hud-dialog p { margin: 0 0 12px; font-size: 14px; opacity: 0.85; }
+.hud-dialog textarea { width: 100%; font: 12px/1.4 ui-monospace, monospace; background: #1a1612; color: inherit; border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 8px; padding: 8px; resize: vertical; }
+.dialog-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+.dialog-actions button { background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 8px; padding: 8px 14px; }
+.dialog-actions button:first-child { background: rgba(217, 102, 43, 0.4); border-color: #d9662b; }
 .hud-bar button.danger.on { background: rgba(220, 60, 50, 0.35); border-color: #e0483b; }
