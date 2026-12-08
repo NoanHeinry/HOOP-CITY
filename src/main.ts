@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import './style.css';
 import { Game } from './core/game';
-import { getBuilding } from './data/buildings';
+import { BUILDINGS, getBuilding } from './data/buildings';
 import { CityView } from './render/cityView';
 import { World, type Quality } from './render/scene';
+import { renderThumbnails } from './render/thumbnails';
 import { clearLocal, exportSave, importSave, loadLocal, saveLocal } from './save/save';
 import { FranchisePanel } from './ui/franchise';
 import { Toolbar, type Tool } from './ui/toolbar';
@@ -159,6 +160,8 @@ if (location.hash === '#debug') toggleDebug();
 
 showCity();
 toolbar.refresh(game);
+// Photos 3D des bâtiments, rendues une fois juste après le premier affichage.
+setTimeout(() => toolbar.setThumbnails(renderThumbnails(BUILDINGS.map((b) => b.id))), 50);
 if (game.state.placements.length === 0) toolbar.toast('Construis un stand de snacks pour gagner tes premiers dollars', 'info');
 
 function refreshHover(): void {

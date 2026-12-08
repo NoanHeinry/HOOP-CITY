@@ -2,6 +2,7 @@ import { MAX_ROSTER, TEAM_UNLOCK_FANS, type Game } from '../core/game';
 import { overall, POSITION_NAMES, STAT_KEYS, starters, type Player } from '../core/players';
 import { UPGRADES } from '../core/prestige';
 import { LEAGUES, ME, myRank, standings } from '../core/season';
+import { portrait } from './portraits';
 import { formatNumber } from '../utils/format';
 
 type Tab = 'equipe' | 'saison' | 'recrutement' | 'heritage';
@@ -146,7 +147,7 @@ export class FranchisePanel {
         ? `<button data-act="train" data-id="${p.id}">Entraîner · ${formatNumber(g.trainCost(p))} $</button>${g.state.roster.length > 5 ? `<button class="ghost" data-act="release" data-id="${p.id}">Libérer</button>` : ''}`
         : `<button data-act="sign" data-id="${p.id}">Signer · ${formatNumber(g.signCost(p))} $</button>`;
     return `<article class="player r-${p.rarity === 'épique' ? 'epique' : p.rarity === 'légende' ? 'legende' : p.rarity}">
-      <div class="ovr">${overall(p)}</div>
+      <div class="ovr">${portrait(p, 52)}<b>${overall(p)}</b></div>
       <div class="who"><strong>${esc(p.name)}</strong><small>${POSITION_NAMES[p.position]} · ${p.age} ans · ${p.rarity}${p.trait ? ` · ${esc(p.trait)}` : ''}</small></div>
       <div class="stats">${stats}</div>
       <div class="actions">${btn}</div>

@@ -9,6 +9,8 @@ import type { Game } from '../core/game';
 import type { LightPreset, Quality } from '../render/scene';
 import { formatNumber } from '../utils/format';
 import { buildingIcon, ICON } from './icons';
+import { portrait } from './portraits';
+import { starters } from '../core/players';
 
 export type Tool = BuildingId | 'demolish' | null;
 
@@ -22,6 +24,9 @@ export interface ToolbarCallbacks {
   onReset: () => void;
   onFranchise: () => void;
 }
+
+const CHEVRON = '<svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
+const UI_KEY = 'hoop-city-ui';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -50,21 +55,23 @@ export class Toolbar {
   private toastTimer = 0;
   private tool: Tool = null;
   private lastGame: Game | null = null;
+  private thumbs = new Map<BuildingId, string>();
 
   constructor(root: HTMLElement, cb: ToolbarCallbacks) {
     this.cb = cb;
     this.q = <T extends HTMLElement = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
     root.insertAdjacentHTML(
       'beforeend',
-      `<aside class="col left">
+      `<aside class="col left" data-col="left">
+         <button class="tile fold" data-fold="left" title="Replier / déplier" aria-label="Replier ou déplier les ressources">${CHEVRON}</button>
          <div class="tile res" title="Dollars"><i class="ic" style="--c:#c9a227">${ICON.coins(18)}</i><b id="dollars">0</b><small id="dollarRate"></small></div>
          <div class="tile res" title="Fans"><i class="ic" style="--c:#3a8fd9">${ICON.fans(18)}</i><b id="fans">0</b><small id="fanRate"></small></div>
          <div class="tile res" id="hype" title="Hype : bonus de production gagné par les victoires" hidden><i class="ic" style="--c:#e0702f">${ICON.hype(18)}</i><b></b></div>
-         <button class="tile res link" data-act="franchise" title="Franchise : équipe, saison, recrutement, héritage"><i class="ic" style="--c:#8a5cd6">${ICON.trophy(18)}</i><b id="teamLine">Franchise</b></button>
+         <button class="tile res link" data-act="franchise" title="Franchise : équipe, saison, recrutement, héritage"><i class="ic" style="--c:#8a5cd6">${ICON.trophy(18)}</i><b id="teamLine">Franchise</b><span class="faces" id="faces"></span></button>
          <button class="tile res objective" id="objective" title="Objectif en cours"></button>
        </aside>
-       <aside class="col right">
-         <div class="col-title">${ICON.build(14)} Construire</div>
+       <aside class="col right" data-col="right">
+         <button class="col-title" data-fold="right" title="Replier / déplier">${ICON.build(14)}<span>Construire</span>${CHEVRON}</button>
          <div class="cards"></div>
          <div class="tip" id="tip" hidden></div>
        </aside>
@@ -121,6 +128,25 @@ export class Toolbar {
         cb.onPreset(btn.dataset.preset as LightPreset);
       };
     });
+    // Panneaux repliables : l'état est mémorisé d'une partie à l'autre.
+    let folded: Record<string, boolean> = {};
+    try {
+      folded = JSON.parse(localStorage.getItem(UI_KEY) ?? '{}');
+    } catch {
+      /* état par défaut */
+    }
+    root.querySelectorAll<HTMLElement>('[data-col]').forEach((col) => col.classList.toggle('folded', !!folded[col.dataset.col!]));
+    root.querySelectorAll<HTMLButtonElement>('[data-fold]').forEach((btn) => {
+      btn.onclick = () => {
+        const col = root.querySelector<HTMLElement>(`[data-col=${btn.dataset.fold}]`)!;
+        folded[btn.dataset.fold!] = col.classList.toggle('folded');
+        try {
+          localStorage.setItem(UI_KEY, JSON.stringify(folded));
+        } catch {
+          /* non mémorisé */
+        }
+      };
+    });
     const on = (act: string, fn: () => void) => (this.q<HTMLButtonElement>(`[data-act=${act}]`).onclick = fn);
     on('franchise', () => cb.onFranchise());
     on('menu', () => this.toggleMenu());
@@ -135,6 +161,18 @@ export class Toolbar {
       const menu = this.q('.menu');
       if (!menu.hidden && !(e.target as HTMLElement).closest('.menu, [data-act=menu]')) menu.hidden = true;
     });
+  }
+
+  /** Remplace les icônes des bâtiments par leurs photos 3D. */
+  setThumbnails(thumbs: Map<BuildingId, string>): void {
+    this.thumbs = thumbs;
+    this.cards.forEach((c) => delete c.dataset.html);
+    if (this.lastGame) this.refresh(this.lastGame);
+  }
+
+  private pic(id: BuildingId, size: number): string {
+    const url = this.thumbs.get(id);
+    return url ? `<img src="${url}" width="${size}" height="${size}" alt="" draggable="false">` : buildingIcon(id, Math.round(size * 0.55));
   }
 
   private toggleMenu(force?: boolean): void {
@@ -162,7 +200,8 @@ export class Toolbar {
     tip.hidden = !b || !g;
     if (!b || !g) return;
     const unlocked = g.isUnlocked(b.id);
-    tip.innerHTML = `<strong>${esc(b.name)}</strong><span>${production(b)}</span><span class="muted">${esc(b.description)} · ${b.size}×${b.size}${
+    tip.style.setProperty('--c', COLORS[b.id]);
+    tip.innerHTML = `<i class="ic big">${this.pic(b.id, 72)}</i><strong>${esc(b.name)}</strong><span>${production(b)}</span><span class="muted">${esc(b.description)} · ${b.size}×${b.size}${
       unlocked ? '' : ` · se débloque à ${formatNumber(b.unlockFans)} fans`
     }</span>`;
   }
@@ -189,6 +228,13 @@ export class Toolbar {
       !s ? 'Franchise' : s.phase === 'terminée' ? `Saison · ${Math.ceil(st.nextMatchIn)} s` : `${game.rating()} · ${Math.ceil(st.nextMatchIn)} s`,
     );
 
+    const faces = this.q('#faces');
+    const ids = starters(st.roster).map((p) => `${p.id}${p.rarity}`).join();
+    if (faces.dataset.ids !== ids) {
+      faces.dataset.ids = ids;
+      faces.innerHTML = starters(st.roster).map((p) => portrait(p, 22)).join('');
+    }
+
     const o = game.currentObjective();
     const obj = this.q('#objective');
     obj.hidden = !o;
@@ -206,7 +252,7 @@ export class Toolbar {
     for (const b of BUILDINGS) {
       const card = this.cards.get(b.id)!;
       const unlocked = game.isUnlocked(b.id);
-      const html = `<i class="ic">${buildingIcon(b.id, 18)}</i><span class="cnt">${game.owned(b.id)}</span><span class="price">${
+      const html = `<i class="ic pic">${this.pic(b.id, 36)}</i><span class="cnt">${game.owned(b.id)}</span><span class="price">${
         unlocked ? `${formatNumber(game.nextCost(b.id))} $` : `${ICON.lock(11)} ${formatNumber(b.unlockFans)} fans`
       }</span><span class="plus">+</span>`;
       if (card.dataset.html !== html) {

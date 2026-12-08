@@ -21,8 +21,8 @@ button svg { flex: none; }
 
 /* ---- Colonnes de tuiles ---- */
 .col { position: absolute; top: 10px; display: flex; flex-direction: column; gap: 4px; max-height: calc(100% - 20px); z-index: 2; }
-.col.left { left: 10px; width: 196px; }
-.col.right { right: 10px; width: 188px; bottom: 64px; }
+.col.left { left: 10px; width: 210px; }
+.col.right { right: 10px; width: 200px; bottom: 64px; }
 .tile, .card, .col-title, .tip, .sq { background: var(--tile); border: 1px solid var(--edge); border-radius: var(--r); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35); }
 .tile { position: relative; display: flex; align-items: center; gap: 8px; height: 38px; padding: 3px 8px 3px 3px; text-align: left; font-variant-numeric: tabular-nums; overflow: hidden; }
 .tile[hidden] { display: none; }
@@ -97,7 +97,7 @@ button.tile:hover { background: var(--tile-hover); }
 .dialog-actions button:first-child { background: rgba(217, 102, 43, 0.4); border-color: #d9662b; }
 
 /* ---- Panneau Franchise ---- */
-.franchise { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); max-height: calc(100% - 20px); width: min(370px, calc(100% - 24px)); display: flex; flex-direction: column; background: rgba(28, 24, 19, 0.92); border: 1px solid rgba(255, 220, 170, 0.2); border-radius: 3px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4); z-index: 5; }
+.franchise { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); max-height: calc(100% - 20px); width: min(370px, calc(100% - 24px)); display: flex; flex-direction: column; background: rgba(22, 27, 33, 0.96); border: 1px solid var(--edge); border-radius: 3px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4); z-index: 5; }
 .franchise[hidden] { display: none; }
 .franchise header { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px 8px; }
 .franchise header strong { font-size: 18px; color: #ffb36b; }
@@ -150,11 +150,55 @@ button.tile:hover { background: var(--tile-hover); }
 .debug button { background: rgba(255, 255, 255, 0.12); border: 0; border-radius: 3px; padding: 4px 8px; font-size: 12px; }
 
 
+
+/* ---- Images : photos 3D des bâtiments et portraits ---- */
+.ic.pic { width: 36px; height: 36px; overflow: hidden; background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--c) 70%, #fff 30%), var(--c) 75%); }
+.ic img { display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.35)); transition: transform 0.15s; }
+.card { height: 44px; }
+.card:hover:not(:disabled) .ic img { transform: scale(1.12) translateY(-1px); }
+.card.locked .ic img { filter: grayscale(1) brightness(0.6); }
+.faces { display: flex; margin-left: auto; }
+.faces .face { border-radius: 2px; border: 1px solid rgba(0, 0, 0, 0.5); margin-left: -6px; }
+.tip { display: grid; grid-template-columns: 72px 1fr; column-gap: 10px; align-items: center; }
+.tip .ic.big { grid-row: span 3; width: 72px; height: 72px; background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--c) 70%, #fff 30%), var(--c) 75%); }
+.tip .ic.big svg { width: 36px; height: 36px; }
+.player { grid-template-columns: 52px 1fr; }
+.player .ovr { position: relative; padding: 0; overflow: hidden; background: none; }
+.player .ovr .face { display: block; }
+.player .ovr b { position: absolute; right: 0; bottom: 0; padding: 0 4px; font-size: 13px; line-height: 16px; background: rgba(0, 0, 0, 0.75); border-top-left-radius: 2px; }
+
+/* ---- Panneaux repliables ---- */
+.fold { justify-content: center; height: 22px; padding: 0; opacity: 0.8; }
+.chev { transition: transform 0.2s; }
+.col.left .fold .chev { transform: rotate(90deg); }
+.col.left.folded .fold .chev { transform: rotate(-90deg); }
+button.col-title { width: 100%; border: 1px solid var(--edge); cursor: pointer; text-align: left; }
+button.col-title:hover { background: var(--tile-hover); }
+.col-title .chev { margin-left: auto; transform: rotate(180deg); }
+.col.right.folded .col-title .chev { transform: rotate(0deg); }
+.col { transition: width 0.22s ease; }
+.col.left.folded { width: 132px; }
+.col.left.folded .tile small, .col.left.folded .faces, .col.left.folded .objective .txt { display: none; }
+.col.left.folded .objective { min-height: 38px; padding-bottom: 3px; }
+.col.right.folded { width: 52px; }
+.col.right.folded .col-title { justify-content: center; padding: 0; }
+.col.right.folded .col-title span, .col.right.folded .col-title > svg:first-child { display: none; }
+.col.right.folded .card { padding: 3px 6px; justify-content: center; }
+.col.right.folded .card > :not(.ic) { display: none; }
+.col.right.folded .tip { position: absolute; right: calc(100% + 6px); top: 30px; width: 240px; }
+.tile, .card { transition: background 0.15s, width 0.22s; }
+
+/* Ouverture animée des menus */
+.menu:not([hidden]), .franchise:not([hidden]) { animation: pop 0.18s ease-out; }
+@keyframes pop { from { opacity: 0; translate: 0 8px; } to { opacity: 1; translate: 0 0; } }
+
 @media (max-width: 640px) {
   .col.left { width: 132px; left: 6px; top: 6px; }
   .tile small, .objective .txt { display: none; }
   .col.right { top: auto; right: 6px; bottom: 56px; left: 6px; width: auto; flex-direction: column-reverse; }
-  .col.right .col-title { display: none; }
+  .col.right.folded .cards { display: none; }
+  .col.right .col-title { width: auto; align-self: flex-start; }
+  .col.right.folded { width: auto; }
   .cards { flex-direction: row; overflow-x: auto; }
   .card { flex: none; width: auto; padding-right: 6px; }
   .card .plus { display: none; }

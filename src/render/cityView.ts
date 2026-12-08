@@ -23,8 +23,30 @@ export class CityView {
   private readonly highlight: THREE.Mesh;
   private ghost: THREE.Object3D | null = null;
   private ghostId: BuildingId | null = null;
-  private readonly ghostOk = new THREE.MeshStandardMaterial({ color: 0x9be36b, transparent: true, opacity: 0.55, emissive: 0x2f6b10, emissiveIntensity: 0.4 });
-  private readonly ghostBad = new THREE.MeshStandardMaterial({ color: 0xff6b5b, transparent: true, opacity: 0.5, emissive: 0x6b1010, emissiveIntensity: 0.4 });
+  /** Hologramme de placement : couleur vive non éclairée, bords lumineux, balayage qui monte et pulsation. */
+  private readonly holo = {
+    color: { value: new THREE.Color(0x35ff7a) },
+    time: { value: 0 },
+  };
+  private readonly ghostMat = new THREE.ShaderMaterial({
+    uniforms: this.holo,
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `varying vec3 vN; varying vec3 vW;
+      void main() { vN = normalize(normalMatrix * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform vec3 color; uniform float time; varying vec3 vN; varying vec3 vW;
+      void main() {
+        float rim = 1.0 - abs(vN.z);
+        float scan = smoothstep(0.85, 1.0, fract(vW.y * 1.6 - time * 0.9));
+        float pulse = 0.5 + 0.5 * sin(time * 4.0);
+        float light = 0.55 + 0.45 * max(vN.y, 0.0);
+        vec3 c = color * (0.75 + 0.5 * light) + vec3(1.0) * scan * 0.35;
+        gl_FragColor = vec4(c, 0.5 + 0.25 * rim + 0.25 * scan + 0.08 * pulse);
+      }`,
+  });
+  private readonly edgeMat = new THREE.LineBasicMaterial({ color: 0xeafff0, transparent: true, opacity: 0.9, depthWrite: false });
+  private readonly footprint: THREE.Mesh;
+  private readonly footMat: THREE.MeshBasicMaterial;
   private readonly groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private readonly raycaster = new THREE.Raycaster();
 
@@ -45,6 +67,21 @@ export class CityView {
     this.highlight.position.y = 0.02;
     this.highlight.visible = false;
     this.root.add(this.highlight);
+    // Emprise au sol sous l'hologramme : dalle colorée cerclée d'un liseré lumineux.
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d')!;
+    g.fillStyle = 'rgba(255,255,255,0.35)';
+    g.fillRect(0, 0, 64, 64);
+    g.strokeStyle = '#fff';
+    g.lineWidth = 6;
+    g.strokeRect(3, 3, 58, 58);
+    this.footMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: 0x35ff7a, transparent: true, depthWrite: false });
+    this.footprint = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.footMat);
+    this.footprint.rotation.x = -Math.PI / 2;
+    this.footprint.visible = false;
+    this.footprint.renderOrder = 1;
+    this.root.add(this.footprint);
     scene.add(this.root);
   }
 
@@ -98,31 +135,48 @@ export class CityView {
   showGhost(id: BuildingId | null, x = 0, z = 0, size = 1, rotation = 0, ok = true): void {
     this.onChange(false);
     if (id !== this.ghostId) {
-      if (this.ghost) this.root.remove(this.ghost);
+      if (this.ghost) {
+        this.root.remove(this.ghost);
+        this.ghost.traverse((o) => o instanceof THREE.LineSegments && o.geometry.dispose());
+      }
       this.ghost = null;
       this.ghostId = id;
       if (id) {
         this.ghost = createBuilding(id);
+        this.ghost.traverse((o) => {
+          if (o instanceof THREE.Mesh) {
+            o.material = this.ghostMat;
+            o.castShadow = false;
+            o.receiveShadow = false;
+            o.renderOrder = 2;
+            const e = new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 35), this.edgeMat);
+            e.renderOrder = 3;
+            o.add(e);
+          }
+        });
         this.root.add(this.ghost);
       }
     }
-    if (!this.ghost) return;
+    if (!this.ghost) {
+      this.footprint.visible = false;
+      return;
+    }
     this.ghost.visible = true;
-    this.ghost.position.copy(this.center(x, z, size)).setY(0.03);
+    this.ghost.position.copy(this.center(x, z, size)).setY(0.12);
     this.ghost.rotation.y = (rotation * Math.PI) / 2;
-    const mat = ok ? this.ghostOk : this.ghostBad;
-    this.ghost.traverse((o) => {
-      if (o instanceof THREE.Mesh) {
-        o.material = mat;
-        o.castShadow = false;
-        o.receiveShadow = false;
-      }
-    });
+    const color = ok ? 0x35ff7a : 0xff3b3b;
+    this.holo.color.value.setHex(color);
+    this.footMat.color.setHex(color);
+    this.edgeMat.color.setHex(ok ? 0xeafff0 : 0xffe0e0);
+    this.footprint.visible = true;
+    this.footprint.position.copy(this.center(x, z, size)).setY(0.04);
+    this.footprint.scale.set(size * TILE, size * TILE, 1);
   }
 
   hideGhost(): void {
     this.onChange(false);
     if (this.ghost) this.ghost.visible = false;
+    this.footprint.visible = false;
   }
 
   /** Surligne une emprise au sol (rouge pour la démolition, blanc sinon). */
@@ -141,6 +195,11 @@ export class CityView {
 
   update(now: number): void {
     if (this.anims.length) this.onChange(true);
+    // L'hologramme est animé : on redessine tant qu'il est affiché (seulement pendant un placement).
+    if (this.ghost?.visible) {
+      this.holo.time.value = now / 1000;
+      this.onChange(false);
+    }
     for (let i = this.anims.length - 1; i >= 0; i--) {
       const a = this.anims[i];
       const t = Math.min((now - a.start) / a.duration, 1);
