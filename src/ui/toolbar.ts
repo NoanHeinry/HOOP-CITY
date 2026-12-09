@@ -87,6 +87,7 @@ export class Toolbar {
            <div class="chip" title="Dollars"><i class="dot">${ICON.coins(15)}</i><b id="dollars">0</b><small id="dollarRate"></small></div>
            <div class="chip" title="Fans"><i class="dot">${ICON.fans(15)}</i><b id="fans">0</b><small id="fanRate"></small></div>
            <div class="chip" id="hype" title="Hype : bonus de production gagné par les victoires" hidden><i class="dot hot">${ICON.hype(15)}</i><b></b></div>
+           <div class="chip" id="night" title="Soir de match : après une victoire à domicile, bars et boutiques rapportent plus jusqu'au match suivant" hidden><i class="dot">${ICON.night(15)}</i><b>Soir de match</b><small></small></div>
          </div>
          <div class="hud-right">
            <button class="pill dark" data-act="franchise" title="Équipe, saison, recrutement, héritage (F)">${ICON.trophy(16)}<span class="faces" id="faces"></span><span id="teamLine">Franchise</span></button>
@@ -323,6 +324,8 @@ export class Toolbar {
     set('#fanRate', `+${formatNumber(r.fansPerSec)}/s`);
     this.q('#hype').hidden = st.hype < 0.005;
     set('#hype b', `+${Math.round(st.hype * 100)} %`);
+    this.q('#night').hidden = !(st.matchNight > 0);
+    if (st.matchNight > 0) set('#night small', `boutiques ×1,5 · ${Math.ceil(st.matchNight)} s`);
     const s = st.season;
     set(
       '#teamLine',

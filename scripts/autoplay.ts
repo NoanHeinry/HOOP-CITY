@@ -5,6 +5,7 @@ import type { Placement } from '../src/core/grid';
 import { overall, type Player } from '../src/core/players';
 import { LEAGUES } from '../src/core/season';
 import { demand, MAX_YEARS, SALARY_CAP, trend } from '../src/core/contracts';
+import { BRANDS, SESSIONS, type Session } from '../src/core/facilities';
 
 /**
  * Deux façons de gérer l'équipe :
@@ -12,7 +13,9 @@ import { demand, MAX_YEARS, SALARY_CAP, trend } from '../src/core/contracts';
  * - « malin » : suit le conseil du coach à chaque match, garde 8 joueurs, surveille le plafond,
  *   signe long les jeunes qui progressent et court (ou libère) ceux qui déclinent.
  */
-export type Strategy = 'naif' | 'malin';
+export type Strategy = 'naif' | 'malin' | 'ville';
+// « ville » : comme « malin », et en plus il se sert de sa ville pour l'équipe :
+// une salle de chaque type, la meilleure séance pour chaque joueur, un équipementier.
 
 /**
  * Joueur automatique : il joue « raisonnablement » (achète le meilleur rapport production/prix,
@@ -75,7 +78,7 @@ function unitValue(g: Game, p: Placement): number {
   return v;
 }
 
-function bestPurchase(g: Game): Purchase | null {
+function bestPurchase(g: Game, strategy: Strategy): Purchase | null {
   const mult = multiplierOf(g.state);
   const base = g.state.fans * BALANCE.dollarsPerFan + g.state.placements.reduce((s, p) => s + getBuilding(p.buildingId).dollarsPerSec, 0);
   type Option = { id: BuildingId; cost: number; ratio: number };
@@ -98,6 +101,7 @@ function bestPurchase(g: Game): Purchase | null {
     const ratio = (unitValue(g, p) * (levelMultiplier(lv + 1) - levelMultiplier(lv)) * mult) / cost;
     if (ratio > 0 && (!level || ratio > level.ratio)) level = { placementId: p.id, cost, ratio };
   }
+  lots = reservedLots(g, strategy);
   // Achats possibles tout de suite (avec une place libre), du meilleur au moins bon rapport.
   const top = Math.max(level?.ratio ?? 0, ...options.filter((o) => hasRoom(g, o.id)).map((o) => o.ratio));
   if (top <= 0) return null;
@@ -111,12 +115,53 @@ function bestPurchase(g: Game): Purchase | null {
   return null;
 }
 
+type Lot = { id: BuildingId; x: number; z: number; size: number };
+/** Terrains gardés pour les bâtiments d'équipe pas encore construits (recalculés à chaque décision). */
+let lots: Lot[] = [];
+
+const overlaps = (a: { x: number; z: number; size: number }, b: { x: number; z: number; size: number }) =>
+  a.x < b.x + b.size && b.x < a.x + a.size && a.z < b.z + b.size && b.z < a.z + a.size;
+
+/** La case convient-elle à ce bâtiment, sans empiéter sur un terrain gardé pour un autre ? */
+function fits(g: Game, id: BuildingId, x: number, z: number, size: number): boolean {
+  if (!g.grid.canPlace(x, z, size)) return false;
+  const me = { x, z, size };
+  return !lots.some((l) => l.id !== id && overlaps(l, me));
+}
+
+/**
+ * Comme un joueur qui planifie sa ville : il garde un terrain libre pour chaque bâtiment d'équipe à venir
+ * (l'Arena en 3 × 3, les centres d'entraînement, et pour « Malin + ville » une salle de chaque type).
+ */
+function reservedLots(g: Game, strategy: Strategy): Lot[] {
+  const wants: BuildingId[] = [];
+  if (!g.owned('arena')) wants.push('arena');
+  for (let i = g.owned('training'); i < 5; i++) wants.push('training');
+  if (strategy === 'ville') for (const id of SALLES) if (!g.owned(id) && g.isUnlocked(id)) wants.push(id);
+  const out: Lot[] = [];
+  for (const id of wants) {
+    const size = getBuilding(id).size;
+    let found: Lot | null = null;
+    for (const d of DISTRICTS) {
+      if (found || !g.state.districts.includes(d.id)) continue;
+      for (let x = d.x; x <= d.x + d.size - size && !found; x++) {
+        for (let z = d.z; z <= d.z + d.size - size && !found; z++) {
+          const lot = { id, x, z, size };
+          if (g.grid.canPlace(x, z, size) && !out.some((l) => overlaps(l, lot))) found = lot;
+        }
+      }
+    }
+    if (found) out.push(found);
+  }
+  return out;
+}
+
 /** Il reste au moins une place pour ce bâtiment dans un quartier ouvert. */
 function hasRoom(g: Game, id: BuildingId): boolean {
   const size = getBuilding(id).size;
   for (const d of DISTRICTS) {
     if (!g.state.districts.includes(d.id)) continue;
-    for (let x = d.x; x <= d.x + d.size - size; x++) for (let z = d.z; z <= d.z + d.size - size; z++) if (g.grid.canPlace(x, z, size)) return true;
+    for (let x = d.x; x <= d.x + d.size - size; x++) for (let z = d.z; z <= d.z + d.size - size; z++) if (fits(g, id, x, z, size)) return true;
   }
   return false;
 }
@@ -129,7 +174,7 @@ function bestSpot(g: Game, id: BuildingId): { x: number; z: number } | null {
     if (!g.state.districts.includes(d.id)) continue;
     for (let x = d.x; x <= d.x + d.size - size; x++) {
       for (let z = d.z; z <= d.z + d.size - size; z++) {
-        if (!g.grid.canPlace(x, z, size)) continue;
+        if (!fits(g, id, x, z, size)) continue;
         const p = g.preview(id, x, z);
         const score = p.self.bonus + p.boosts.reduce((s, b) => s + b.bonus, 0) + (p.district ? 0.15 : 0);
         if (!best || score > best.score) best = { x, z, score };
@@ -139,9 +184,10 @@ function bestSpot(g: Game, id: BuildingId): { x: number; z: number } | null {
   return best;
 }
 
-function manageTeam(g: Game, strategy: Strategy): void {
+function manageTeam(g: Game, strategy: Strategy, built: (id: BuildingId) => void): void {
   if (!g.teamFounded()) return;
-  const smart = strategy === 'malin';
+  const smart = strategy !== 'naif';
+  if (strategy === 'ville') cityTeam(g, built);
   const maxRoster = smart ? 8 : MAX_ROSTER;
   // Tactique : le conseil du coach pour le prochain match.
   if (smart) g.applyAdvice();
@@ -172,8 +218,59 @@ function manageTeam(g: Game, strategy: Strategy): void {
     const five = g.starters().sort((a, b) => overall(a) - overall(b));
     const p = five[0];
     if (!p || g.trainCost(p) > g.state.dollars * 0.05) break;
-    g.train(p.id);
+    g.train(p.id, strategy === 'ville' ? bestSession(g, p) : 'generale');
   }
+}
+
+const SALLES: BuildingId[] = ['shooting', 'weights', 'video', 'recovery', 'academy'];
+
+/**
+ * Comme un joueur raisonnable, quelle que soit sa façon de gérer l'équipe : il garde de la place
+ * pour les bâtiments qui rendent l'équipe plus forte (centres d'entraînement, une Arena)
+ * et les achète dès qu'ils coûtent moins de la moitié de son argent.
+ */
+function teamBuildings(g: Game, built: (id: BuildingId) => void): void {
+  const wants: BuildingId[] = [];
+  if (g.owned('training') < 5) wants.push('training');
+  if (g.owned('arena') < 1) wants.push('arena');
+  for (const id of wants) {
+    if (!g.isUnlocked(id) || g.nextCost(id) > g.state.dollars * 0.5) continue;
+    const spot = bestSpot(g, id);
+    if (spot && g.build(id, spot.x, spot.z).ok) built(id);
+  }
+}
+
+/** Une salle de chaque type dès qu'elle coûte moins d'un quart de l'argent, et l'équipementier qui rapporte le plus. */
+function cityTeam(g: Game, built: (id: BuildingId) => void): void {
+  for (const id of SALLES) {
+    if (g.owned(id) > 0 || !g.isUnlocked(id) || g.nextCost(id) > g.state.dollars * 0.25) continue;
+    const spot = bestSpot(g, id);
+    if (spot && g.build(id, spot.x, spot.z).ok) built(id);
+  }
+  const owned = BRANDS.filter((b) => g.owned(b) > 0);
+  if (!owned.length) return;
+  const score = (b: (typeof BRANDS)[number]) => (b === 'sneakers' && g.has('arena') ? 1e12 : g.owned(b) * getBuilding(b).dollarsPerSec);
+  const best = owned.sort((a, b) => score(b) - score(a))[0];
+  if (best !== g.state.sponsor) g.setSponsor(best);
+}
+
+/** Poids des caractéristiques dans la note d'un joueur (voir overall). */
+const WEIGHT = { tir: 0.3, defense: 0.2, passe: 0.15, rebond: 0.15, physique: 0.2 } as const;
+
+/** La séance ouverte qui fait le plus monter la note du joueur (la générale vaut environ +0,4). */
+function bestSession(g: Game, p: Player): Session {
+  let best: Session = 'generale';
+  let gain = 0.4;
+  for (const s of SESSIONS) {
+    if (s.id === 'generale' || !g.sessionOpen(s.id)) continue;
+    let v = 0;
+    for (const [k, n] of Object.entries(s.gains) as [keyof typeof WEIGHT, number][]) v += WEIGHT[k] * Math.min(n, 99 - p.stats[k]);
+    if (v > gain) {
+      gain = v;
+      best = s.id;
+    }
+  }
+  return best;
 }
 
 /** Durée visée : long pour un jeune qui progresse (on bloque son prix), court pour un joueur qui décline. */
@@ -266,7 +363,7 @@ export function simulate(hours = 100, dt = 1, decideEvery = 10, trace?: (t: numb
     if (trace && t % 60 === 0) trace(t, g);
     if (t % decideEvery === 0) {
       for (let n = 0; n < 50; n++) {
-        const buy = bestPurchase(g);
+        const buy = bestPurchase(g, strategy);
         if (!buy) break;
         if (buy.kind === 'level') {
           if (!g.levelUp(buy.placementId)) break;
@@ -280,7 +377,9 @@ export function simulate(hours = 100, dt = 1, decideEvery = 10, trace?: (t: numb
         else mark(t, '1re amélioration de bâtiment');
       }
       for (const d of g.districts()) if (!d.status.unlocked && d.status.canUnlock && g.unlockDistrict(d.def.id)) mark(t, `Quartier débloqué : ${d.def.name}`);
-      manageTeam(g, strategy);
+      const built = (id: BuildingId) => mark(t, `1er bâtiment : ${getBuilding(id).name}`);
+      teamBuildings(g, built);
+      manageTeam(g, strategy, built);
       const st = g.state;
       if (g.teamFounded()) mark(t, 'Équipe fondée');
       if (st.stats.wins > 0) mark(t, '1re victoire');

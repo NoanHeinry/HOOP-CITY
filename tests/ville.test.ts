@@ -49,7 +49,7 @@ describe('salles spécialisées', () => {
     put(g, 'shooting');
     const before = { ...p.stats };
     expect(g.train(p.id, 'tir')).toBe(true);
-    expect(p.stats.tir).toBe(Math.min(99, before.tir + 2));
+    expect(p.stats.tir).toBe(Math.min(99, before.tir + 3));
     expect(p.stats.passe).toBe(before.passe);
     put(g, 'weights');
     put(g, 'video');
@@ -58,7 +58,7 @@ describe('salles spécialisées', () => {
     expect([p.stats.physique - b2.physique, p.stats.rebond - b2.rebond]).toEqual([2, 1]);
     const b3 = { ...p.stats };
     g.train(p.id, 'lecture');
-    expect([p.stats.passe - b3.passe, p.stats.defense - b3.defense]).toEqual([1, 1]);
+    expect([p.stats.passe - b3.passe, p.stats.defense - b3.defense]).toEqual([1, 2]);
     expect(g.sessions().every((s) => s.open)).toBe(true);
     expect(SESSIONS).toHaveLength(4);
   });
@@ -107,7 +107,7 @@ describe('salles spécialisées', () => {
     spot = 0;
     const g = richGame();
     const s = g.state.season!;
-    const club = s.clubs.find((c, i) => i !== ME)!;
+    const club = s.clubs.find((_, i) => i !== ME)!;
     club.style = 'tireurs';
     const good: Tactic = { pace: COUNTER.tireurs.pace[0], offense: COUNTER.tireurs.offense[0], defense: COUNTER.tireurs.defense[0] };
     const bad: Tactic = { pace: COUNTER.tireurs.pace[1], offense: COUNTER.tireurs.offense[1], defense: COUNTER.tireurs.defense[1] };

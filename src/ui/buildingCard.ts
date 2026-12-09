@@ -106,6 +106,9 @@ export class BuildingCard {
     if (bonus.bonus > 0) notes.push(`voisins +${Math.round(bonus.bonus * 100)} %`);
     if (d?.dollarsBonus && def.dollarsPerSec) notes.push(`${d.name} +${Math.round(d.dollarsBonus * 100)} %`);
     if (d?.fansBonus && def.fansPerSec) notes.push(`${d.name} +${Math.round(d.fansBonus * 100)} %`);
+    const brand = game.brandBonusOf(p);
+    if (brand.bonus > 0) notes.push(`${p.buildingId === game.state.sponsor ? 'équipementier, ' : ''}marque +${Math.round(brand.bonus * 100)} %`);
+    if (brand.night > 1) notes.push(`soir de match ×${String(brand.night).replace('.', ',')}`);
     // Palier de doublement : niveau 10, 20…
     const step = BALANCE.doubleEvery;
     const nextDouble = Math.ceil((level + 1) / step) * step;
@@ -122,9 +125,15 @@ export class BuildingCard {
         ${all.count > 1 ? `<button class="pill" data-a="all" ${money < Math.min(cost, all.cost) ? 'disabled' : ''} title="Améliore d'un niveau tous les bâtiments de ce type, tant que l'argent suit">Tous (${all.count}) · ${formatNumber(all.cost)} $</button>` : ''}
       </div>`;
     }
+    const fx = def.team
+      ? `<p class="bfx"><b>Équipe</b>${esc(def.team)}${game.owned(def.id) > 1 ? ' (déjà actif : les suivantes rapportent des fans)' : ''}</p>`
+      : def.perk
+        ? `<p class="bfx brand"><b>Marque</b>${esc(def.perk)}</p>`
+        : '';
     return `${head}
       ${levelBar}
       <ul class="bprod">${prod.join('')}</ul>
+      ${fx}
       <p class="bd">${notes.length ? `Bonus : ${notes.join(' · ')}. ` : ''}${nextDouble <= max ? `Production ×2 au niveau ${nextDouble}.` : ''}</p>
       ${actions}`;
   }

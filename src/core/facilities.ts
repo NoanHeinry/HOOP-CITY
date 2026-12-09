@@ -15,7 +15,7 @@ export interface SessionDef {
   name: string;
   /** Effet, en une ligne. */
   text: string;
-  /** Points gagnés par caractéristique (la séance générale tire les siens au hasard). */
+  /** Points gagnés par caractéristique : 3 pour une séance ciblée, contre 2 au hasard pour la générale. */
   gains: Partial<Record<StatKey, number>>;
   /** Salle qui débloque la séance (aucune pour la générale). */
   building: BuildingId | null;
@@ -23,9 +23,9 @@ export interface SessionDef {
 
 export const SESSIONS: SessionDef[] = [
   { id: 'generale', name: 'Générale', text: '+1 au point faible, +1 au hasard', gains: {}, building: null },
-  { id: 'tir', name: 'Tir', text: '+2 Tir', gains: { tir: 2 }, building: 'shooting' },
+  { id: 'tir', name: 'Tir', text: '+3 Tir', gains: { tir: 3 }, building: 'shooting' },
   { id: 'physique', name: 'Physique', text: '+2 Physique, +1 Rebond', gains: { physique: 2, rebond: 1 }, building: 'weights' },
-  { id: 'lecture', name: 'Lecture du jeu', text: '+1 Passe, +1 Défense', gains: { passe: 1, defense: 1 }, building: 'video' },
+  { id: 'lecture', name: 'Lecture du jeu', text: '+1 Passe, +2 Défense', gains: { passe: 1, defense: 2 }, building: 'video' },
 ];
 
 export const isSession = (v: unknown): v is Session => SESSIONS.some((s) => s.id === v);

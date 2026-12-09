@@ -4,7 +4,7 @@ import type { BuildingId } from '../data/buildings';
 import { createBoat, createCar, fanGeometry, TILE } from './models';
 
 /** Nombre de supporters autour de chaque type de bâtiment sportif. */
-const CROWD: Partial<Record<BuildingId, number>> = { playground: 6, gym: 8, arena: 18, bar: 3, training: 4 };
+const CROWD: Partial<Record<BuildingId, number>> = { playground: 6, gym: 8, arena: 18, bar: 3, training: 4, shooting: 4, academy: 5, recovery: 3, sneakers: 2, street: 2 };
 const MAX_FANS = 400;
 const FAN_COLORS = [0x141a21, 0x2ee66f, 0xf2eee6, 0x21d2c9, 0xd9662b, 0x24324a];
 

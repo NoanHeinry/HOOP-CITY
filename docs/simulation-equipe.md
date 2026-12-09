@@ -4,14 +4,14 @@ Naïf : tactique par défaut, prolonge tout le monde à sa demande, remplit l’
 
 | Étape | Naïf (moyenne) | Malin (moyenne) | Écart |
 |---|---|---|---|
-| Montée en Ligue régionale | 0 h 56 | 0 h 33 | 41 % plus tôt |
-| Montée en Nationale B | 2 h 08 | 2 h 11 | -2 % plus tôt |
-| Montée en Nationale A | 6 h 40 | 4 h 34 | 31 % plus tôt |
-| Montée en Ligue Urbaine de Basket | 9 h 25 | 6 h 17 | 33 % plus tôt |
-| Déménagement n° 1 | 1 h 37 | 1 h 19 | 18 % plus tôt |
-| Déménagement n° 3 | 4 h 00 | 3 h 30 | 12 % plus tôt |
-| Déménagement n° 5 | 8 h 18 | 6 h 49 | 18 % plus tôt |
+| Montée en Ligue régionale | 0 h 40 | 0 h 26 | 35 % plus tôt |
+| Montée en Nationale B | 1 h 13 | 1 h 05 | 11 % plus tôt |
+| Montée en Nationale A | 4 h 13 | 2 h 50 | 33 % plus tôt |
+| Montée en Ligue Urbaine de Basket | 7 h 52 | 6 h 10 | 22 % plus tôt |
+| Déménagement n° 1 | 1 h 33 | 1 h 29 | 4 % plus tôt |
+| Déménagement n° 3 | 3 h 58 | 3 h 47 | 5 % plus tôt |
+| Déménagement n° 5 | 8 h 22 | 7 h 56 | 5 % plus tôt |
 
-Montées par partie (naïf / malin) : 4 4 4 4 4 / 4 4 4 4 4
-Naïf : 68 % de victoires, 78 titres en 287 saisons, masse salariale moyenne 17.6 %
-Malin : 74 % de victoires, 101 titres en 277 saisons, masse salariale moyenne 17.3 %
+Montées par partie (naïf / malin) : 4 4 4 4 3 / 4 4 4 4 4
+Naïf : 70 % de victoires, 92 titres en 284 saisons, masse salariale moyenne 17.3 %
+Malin : 73 % de victoires, 119 titres en 287 saisons, masse salariale moyenne 17.5 %
