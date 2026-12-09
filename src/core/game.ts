@@ -87,7 +87,22 @@ export interface GameState {
   frenzy?: number;
   /** Identité de la franchise (ville, nom, couleurs, logo) ; null tant que le joueur ne l'a pas créée. */
   identity: TeamIdentity | null;
+  /** Étapes de l'intersaison déjà faites une fois à la main : avant, le jeu attend le joueur, sans compte à rebours. */
+  learned?: Learned;
+  /** Saison dont les contrats ont été validés à la main. */
+  contractsDone?: number;
 }
+
+/** Ce que le joueur a déjà appris (gardé après un déménagement). */
+export interface Learned {
+  contracts?: boolean;
+  draft?: boolean;
+  /** Première intersaison terminée : ensuite, les comptes à rebours reprennent. */
+  offseason?: boolean;
+}
+
+/** Ce qui retient la nouvelle saison pendant l'intersaison. */
+export type OffseasonStep = 'contracts' | 'draft' | 'launch';
 
 /** Bonus d'un ballon d'or ramassé. */
 export type BallReward = { kind: 'dollars'; amount: number } | { kind: 'fans'; amount: number } | { kind: 'frenzy'; seconds: number };
@@ -252,7 +267,7 @@ export function ratesOf(state: GameState): Rates {
   return { dollarsPerSec: gross * (1 - cost), fansPerSec: city.fansPerSec * multiplier, multiplier, grossPerSec: gross, payroll: pay, payrollCost: cost, seats: city.seats, ticketsPerSec: tickets };
 }
 
-export function newGameState(keep?: Pick<GameState, 'trophies' | 'upgrades' | 'relocations' | 'rng' | 'objective'> & Partial<Pick<GameState, 'history' | 'records' | 'achievements' | 'playTime' | 'album' | 'identity'>>): GameState {
+export function newGameState(keep?: Pick<GameState, 'trophies' | 'upgrades' | 'relocations' | 'rng' | 'objective'> & Partial<Pick<GameState, 'history' | 'records' | 'achievements' | 'playTime' | 'album' | 'identity' | 'learned'>>): GameState {
   const upgrades = keep?.upgrades ?? emptyUpgrades();
   return {
     dollars: BALANCE.startDollars + 500 * upgrades.capital,
@@ -291,6 +306,7 @@ export function newGameState(keep?: Pick<GameState, 'trophies' | 'upgrades' | 'r
     ballIn: BALL_MIN,
     frenzy: 0,
     identity: keep?.identity ?? null,
+    learned: keep?.learned ?? {},
   };
 }
 
@@ -601,11 +617,12 @@ export class Game {
     this.tickBall(dt);
     if (!this.teamFounded() && this.state.fans >= TEAM_UNLOCK_FANS) this.foundTeam();
     const d = this.state.draft;
-    if (d && !d.done) {
+    // La première draft n'a pas de compte à rebours : le jeu attend ton choix.
+    if (d && !d.done && this.learned().draft) {
       d.timer -= dt;
       if (d.timer <= 0) this.autoDraft();
     }
-    if (this.state.season) {
+    if (this.state.season && !this.offseasonStep()) {
       this.state.nextMatchIn -= dt;
       if (this.state.nextMatchIn <= 0) this.playMatch();
     }
@@ -1198,6 +1215,52 @@ export class Game {
     return b.final !== null && (s.games[b.final].home === ME || s.games[b.final].away === ME) ? 'finale' : 'demi-finale';
   }
 
+  // ---------- Intersaison guidée ----------
+
+  learned(): Learned {
+    return this.state.learned ?? {};
+  }
+
+  private learn(key: keyof Learned): void {
+    this.state.learned = { ...this.learned(), [key]: true };
+  }
+
+  /** Première intersaison : le jeu attend le joueur à chaque étape, sans compte à rebours. */
+  guidedOffseason(): boolean {
+    return this.state.season?.phase === 'terminée' && !this.learned().offseason;
+  }
+
+  /**
+   * Ce qui retient la nouvelle saison : contrats à valider (la première fois), draft ouverte,
+   * ou (la première fois) le bouton « Lancer la saison ». null = rien, le temps s'écoule.
+   */
+  offseasonStep(): OffseasonStep | null {
+    const s = this.state.season;
+    if (s?.phase !== 'terminée') return null;
+    const first = !this.learned().offseason;
+    if (first && this.contractsOpen() && this.state.contractsDone !== s.number) return 'contracts';
+    if (this.draftOpen()) return 'draft';
+    return first ? 'launch' : null;
+  }
+
+  /** Bouton « Valider » de l'écran Contrats. */
+  confirmContracts(): void {
+    const s = this.state.season;
+    if (!s) return;
+    this.state.contractsDone = s.number;
+    this.learn('contracts');
+    this.changed();
+  }
+
+  /** Bouton « Lancer la saison » : termine l'intersaison si plus rien ne la retient. */
+  launchSeason(): boolean {
+    const step = this.offseasonStep();
+    if (step === 'contracts' || step === 'draft') return false;
+    if (this.state.season?.phase !== 'terminée') return false;
+    this.endSeason();
+    return true;
+  }
+
   // ---------- Draft ----------
 
   draftOpen(): boolean {
@@ -1223,6 +1286,7 @@ export class Game {
       this.state.roster.push(p);
     }
     runAiPicks(d, this.rnd());
+    this.learn('draft');
     // La nouvelle saison démarre peu après.
     this.state.nextMatchIn = Math.min(this.state.nextMatchIn, 8);
     this.changed();
@@ -1271,6 +1335,7 @@ export class Game {
   /** Fin de saison : titre → montée, vieillissement, nouveaux agents libres, nouvelle saison. */
   private endSeason(): void {
     const s = this.state.season!;
+    this.learn('offseason');
     this.state.stats.seasons++;
     this.state.history.push(this.summarize(s));
     if (this.state.history.length > 50) this.state.history.shift();
@@ -1312,7 +1377,7 @@ export class Game {
     if (gained < 1) return 0;
     const old = this.state;
     const best = [...old.roster].sort((a, b) => overall(b) - overall(a))[0];
-    this.state = newGameState({ trophies: old.trophies + gained, upgrades: old.upgrades, relocations: old.relocations + 1, rng: old.rng, objective: old.objective, history: old.history, records: old.records, achievements: old.achievements, playTime: old.playTime, album: old.album, identity: old.identity });
+    this.state = newGameState({ trophies: old.trophies + gained, upgrades: old.upgrades, relocations: old.relocations + 1, rng: old.rng, objective: old.objective, history: old.history, records: old.records, achievements: old.achievements, playTime: old.playTime, album: old.album, identity: old.identity, learned: old.learned });
     this.state.nextPlayerId = old.nextPlayerId;
     if (old.upgrades.legacy > 0 && best) {
       // La légende signe un nouveau contrat dans sa nouvelle ville (au moment où l'équipe est fondée).

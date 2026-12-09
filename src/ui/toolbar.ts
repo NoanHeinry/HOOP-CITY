@@ -328,13 +328,15 @@ export class Toolbar {
     set('#hype b', `+${Math.round(st.hype * 100)} %`);
     this.q('#night').hidden = !st.matchNight;
     // Le soir de match dure jusqu'au match suivant.
-    if (st.matchNight) set('#night small', `boutiques ×1,5 · ${Math.ceil(st.nextMatchIn)} s`);
+    if (st.matchNight) set('#night small', game.guidedOffseason() ? 'boutiques ×1,5 · jusqu’au prochain match' : `boutiques ×1,5 · ${Math.ceil(st.nextMatchIn)} s`);
     const s = st.season;
     set(
       '#teamLine',
       !s
         ? 'Franchise'
-        : game.draftOpen()
+        : game.guidedOffseason()
+          ? 'Intersaison · à toi de jouer'
+          : game.draftOpen()
           ? `Draft ouverte · ${Math.ceil(st.draft!.timer)} s`
           : s.phase === 'terminée'
             ? `Saison · ${Math.ceil(st.nextMatchIn)} s`

@@ -723,7 +723,7 @@ function loop(now: number): void {
       showEvents();
       if (tool && tool !== 'demolish') refreshHover();
       buildingCard.refresh(game);
-      tutorial.update({ game, tool, catalogOpen: toolbar.catalogOpen, franchiseOpen: franchise.open, cardOpen: buildingCard.open });
+      tutorial.update({ game, tool, catalogOpen: toolbar.catalogOpen, franchiseOpen: franchise.open, franchiseTab: franchise.currentTab, cardOpen: buildingCard.open });
     }
     // L'écran Franchise couvre la ville : on met la 3D en pause pour que l'interface reste fluide.
     const covered = franchise.open;
