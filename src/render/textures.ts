@@ -250,3 +250,125 @@ export function backdrop(): THREE.CanvasTexture {
     noise(ctx, w, h, rnd, 0.04, 20000);
   });
 }
+
+const signCache = new Map<string, THREE.CanvasTexture>();
+
+/**
+ * Enseigne de boutique : un nom en lettres capitales sur un fond uni, avec un liseré.
+ * Les marques sont inventées pour le jeu (aucune vraie marque).
+ */
+export function sign(text: string, bg: string, fg: string, opts: { ratio?: number; italic?: boolean; edge?: string; size?: number } = {}): THREE.CanvasTexture {
+  const ratio = opts.ratio ?? 4;
+  const key = `${text}|${bg}|${fg}|${ratio}|${opts.italic}|${opts.edge}|${opts.size}`;
+  const hit = signCache.get(key);
+  if (hit) return hit;
+  const h = 128;
+  const w = Math.round(h * ratio);
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  const font = (px: number) => `${opts.italic ? 'italic ' : ''}800 ${px}px "Barlow Condensed", "Arial Narrow", "Liberation Sans Narrow", sans-serif`;
+  const paint = () => {
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+    if (opts.edge) {
+      ctx.strokeStyle = opts.edge;
+      ctx.lineWidth = 8;
+      ctx.strokeRect(10, 10, w - 20, h - 20);
+    }
+    ctx.fillStyle = fg;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    let px = opts.size ?? 84;
+    ctx.font = font(px);
+    while (ctx.measureText(text).width > w - 36 && px > 20) {
+      px -= 4;
+      ctx.font = font(px);
+    }
+    ctx.fillText(text, w / 2, h / 2 + 4);
+  };
+  paint();
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  // La police du jeu arrive parfois après le premier dessin : on repeint l'enseigne dès qu'elle est prête.
+  if (typeof document !== 'undefined' && document.fonts && !document.fonts.check(font(40))) {
+    document.fonts.load(font(40)).then(() => {
+      paint();
+      tex.needsUpdate = true;
+    }, () => {});
+  }
+  signCache.set(key, tex);
+  return tex;
+}
+
+/** Tableau tactique sur l'écran de la salle vidéo : croix, ronds et flèches. */
+export function playbook(): THREE.CanvasTexture {
+  return make('playbook', 256, (ctx, w, h) => {
+    ctx.fillStyle = '#123a4f';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(14, 14, w - 28, h - 28);
+    ctx.beginPath();
+    ctx.arc(w / 2, h - 14, 60, Math.PI, 0);
+    ctx.stroke();
+    ctx.strokeRect(w / 2 - 34, h - 90, 68, 76);
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = '#7ef0c4';
+    for (const [x, y] of [[70, 70], [180, 60], [128, 120]]) {
+      ctx.beginPath();
+      ctx.moveTo(x - 12, y - 12);
+      ctx.lineTo(x + 12, y + 12);
+      ctx.moveTo(x + 12, y - 12);
+      ctx.lineTo(x - 12, y + 12);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = '#ffb36b';
+    for (const [x, y] of [[90, 150], [170, 150], [128, 190]]) {
+      ctx.beginPath();
+      ctx.arc(x, y, 13, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([10, 8]);
+    ctx.beginPath();
+    ctx.moveTo(70, 85);
+    ctx.quadraticCurveTo(80, 160, 118, 185);
+    ctx.moveTo(180, 75);
+    ctx.lineTo(150, 125);
+    ctx.stroke();
+  });
+}
+
+/** Façade peinte (formes de couleur, coulures) pour la boutique de streetwear. */
+export function graffiti(): THREE.CanvasTexture {
+  return make('graffiti', 256, (ctx, w, h, rnd) => {
+    ctx.fillStyle = '#8d9095';
+    ctx.fillRect(0, 0, w, h);
+    noise(ctx, w, h, rnd, 0.15, 6000);
+    const colors = ['#e2397f', '#f2c230', '#23b5c9', '#1d1f24', '#7ad84b'];
+    for (let i = 0; i < 14; i++) {
+      ctx.fillStyle = colors[i % colors.length];
+      ctx.globalAlpha = 0.9;
+      ctx.beginPath();
+      const x = rnd() * w;
+      const y = 40 + rnd() * (h - 80);
+      const r = 14 + rnd() * 30;
+      ctx.ellipse(x, y, r * 1.6, r, rnd() * 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(x - 2, y, 4, 20 + rnd() * 40);
+    }
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 5;
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath();
+      ctx.moveTo(rnd() * w, rnd() * h);
+      ctx.bezierCurveTo(rnd() * w, rnd() * h, rnd() * w, rnd() * h, rnd() * w, rnd() * h);
+      ctx.stroke();
+    }
+  });
+}

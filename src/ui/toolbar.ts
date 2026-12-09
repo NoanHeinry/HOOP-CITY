@@ -28,11 +28,13 @@ export interface ToolbarCallbacks {
   onShortcuts: () => void;
 }
 
-type Category = 'revenus' | 'fans' | 'bonus' | 'deco';
-const CATEGORY_LABEL: Record<Category, string> = { revenus: 'Revenus', fans: 'Fans', bonus: 'Bonus', deco: 'Déco' };
+type Category = 'revenus' | 'fans' | 'salles' | 'boutiques' | 'bonus' | 'deco';
+const CATEGORY_LABEL: Record<Category, string> = { revenus: 'Revenus', fans: 'Fans', salles: 'Salles', boutiques: 'Boutiques', bonus: 'Bonus', deco: 'Déco' };
 
 /** Familles d'un bâtiment, pour les filtres du catalogue (un bâtiment peut en avoir deux). */
 function categories(b: BuildingDef): Category[] {
+  if (b.family === 'salle') return ['salles'];
+  if (b.family === 'boutique') return ['boutiques'];
   if (b.productionBonus || b.teamRating) return ['bonus'];
   const c: Category[] = [];
   if (b.dollarsPerSec) c.push('revenus');
@@ -153,10 +155,12 @@ export class Toolbar {
       card.dataset.cat = categories(b).join(' ');
       card.innerHTML = `<div class="plate"><div class="art"></div><span class="owned"></span>${i < 9 ? `<kbd class="hot" title="Raccourci clavier">${i + 1}</kbd>` : ''}</div>
         <div class="bbody">
-          <span class="tag">${categories(b).map((c) => CATEGORY_LABEL[c]).join(' · ')}</span>
+          <span class="tag">${b.goods ? `Boutique · ${esc(b.goods)}` : b.family === 'salle' ? 'Salle' : categories(b).map((c) => CATEGORY_LABEL[c]).join(' · ')}</span>
           <h3>${esc(b.name)}</h3>
           <p>${esc(b.description)}</p>
           <ul class="perks">${perks(b).map(([v, l]) => `<li><b>${v}</b><small>${l}</small></li>`).join('')}</ul>
+          ${b.team ? `<p class="fx team"><b>Équipe</b>${esc(b.team)}</p>` : ''}
+          ${b.perk ? `<p class="fx brand"><b>Marque</b>${esc(b.perk)}</p>` : ''}
           ${neighborsLine(b)}
           <button class="cta buy" data-buy="${b.id}"></button>
         </div>`;

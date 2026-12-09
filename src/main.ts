@@ -316,17 +316,19 @@ function toggleDebug(): void {
 if (location.hash === '#debug') {
   toggleDebug();
   // Accès console pour tester : hoop.game, hoop.city, hoop.world.
-  Object.assign(window, { hoop: { get game() { return game; }, city, world, showCity, sound } });
+  Object.assign(window, { hoop: { get game() { return game; }, city, world, showCity, sound, renderThumbnails } });
 }
 
 showCity();
 toolbar.refresh(game);
 // Photos 3D des bâtiments, rendues une fois juste après le premier affichage.
-setTimeout(() => {
+// On attend la police du jeu (enseignes des boutiques), une seconde et demie au plus.
+const fontReady = Promise.race([document.fonts.load('800 40px "Barlow Condensed"'), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
+fontReady.then(() => {
   const thumbs = renderThumbnails(BUILDINGS.map((b) => b.id));
   toolbar.setThumbnails(thumbs);
   buildingCard.setThumbnails(thumbs);
-}, 50);
+});
 if (game.state.placements.length === 0 && !tutorial.active) toolbar.toast('Construis un stand de snacks pour gagner tes premiers dollars', 'info');
 
 function refreshHover(): void {
