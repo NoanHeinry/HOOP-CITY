@@ -1,6 +1,6 @@
 import { BALANCE, BUILDINGS, DISTRICTS, getBuilding, type BuildingId } from '../src/data/buildings';
-import { Game, MAX_ROSTER, multiplierOf, ratesOf } from '../src/core/game';
-import { levelMultiplier, outputOf } from '../src/core/adjacency';
+import { contextOf, Game, MAX_ROSTER, multiplierOf, ratesOf } from '../src/core/game';
+import { levelMultiplier, outputOf, reaches, starsOf } from '../src/core/adjacency';
 import type { Placement } from '../src/core/grid';
 import { overall, type Player } from '../src/core/players';
 import { LEAGUES } from '../src/core/season';
@@ -13,6 +13,8 @@ import { demand, MAX_YEARS, SALARY_CAP, trend } from '../src/core/contracts';
  *   signe long les jeunes qui progressent et court (ou libère) ceux qui déclinent.
  */
 export type Strategy = 'naif' | 'malin';
+/** Placement : « malin » cherche la case au meilleur voisinage, « hasard » pose n'importe où. */
+export type Placing = 'malin' | 'hasard';
 
 /**
  * Joueur automatique : il joue « raisonnablement » (achète le meilleur rapport production/prix,
@@ -56,19 +58,44 @@ export interface SimResult {
 /** Valeur d'1 fan/s exprimée en $/s (il rapporte la billetterie pendant des minutes). */
 const FAN_VALUE = 6;
 
-type Purchase = { kind: 'build'; id: BuildingId; x: number; z: number; ratio: number } | { kind: 'level'; placementId: number; ratio: number };
+type Purchase = { kind: 'build'; id: BuildingId; x: number; z: number; ratio: number } | { kind: 'level'; placementId: number; target: number; ratio: number };
+
+/** Valeur ($/s avant multiplicateur) de places en plus : seulement si des fans attendent une place. */
+function seatValue(g: Game, seats: number): number {
+  if (!seats) return 0;
+  const free = g.state.fans - ratesOf(g.state).seats;
+  return free > 0 ? Math.min(seats, free) * BALANCE.dollarsPerFan : 0;
+}
+
+/** Gain approché de voisinage quand `p` passe de `from` à `to` étoiles : ses voisins reçoivent +50 % de règle par étoile. */
+function neighborGain(g: Game, p: Placement, from: number, to: number): number {
+  if (to === from) return 0;
+  let gain = 0;
+  const after = { ...p, level: BALANCE.starLevels[to - 1] };
+  for (const q of g.state.placements) {
+    if (q === p) continue;
+    const rule = getBuilding(q.buildingId).neighbors?.[p.buildingId];
+    if (!rule || !reaches(after, q)) continue;
+    const base = unitValue(g, q) * levelMultiplier(q.level);
+    gain += base * rule * BALANCE.starNeighborBoost * (to - from);
+  }
+  return gain;
+}
 
 /** Production d'un bâtiment posé ramenée au niveau 1 (mémorisée tant que la ville ne change pas de forme). */
 const unitCache = new Map<number, number>();
-let unitCacheKey = -1;
+let unitCacheKey = '';
 function unitValue(g: Game, p: Placement): number {
-  if (unitCacheKey !== g.state.placements.length) {
+  let levels = 0;
+  for (const q of g.state.placements) levels += q.level ?? 1;
+  const key = `${g.state.placements.length}|${levels}`;
+  if (unitCacheKey !== key) {
     unitCache.clear();
-    unitCacheKey = g.state.placements.length;
+    unitCacheKey = key;
   }
   let v = unitCache.get(p.id);
   if (v === undefined) {
-    const o = outputOf({ ...p, level: 1 }, g.state.placements);
+    const o = outputOf({ ...p, level: 1 }, g.state.placements, contextOf(g.state));
     v = o.dollarsPerSec + FAN_VALUE * o.fansPerSec;
     unitCache.set(p.id, v);
   }
@@ -77,26 +104,31 @@ function unitValue(g: Game, p: Placement): number {
 
 function bestPurchase(g: Game): Purchase | null {
   const mult = multiplierOf(g.state);
-  const base = g.state.fans * BALANCE.dollarsPerFan + g.state.placements.reduce((s, p) => s + getBuilding(p.buildingId).dollarsPerSec, 0);
+  const base = ratesOf(g.state).ticketsPerSec + g.state.placements.reduce((s, p) => s + getBuilding(p.buildingId).dollarsPerSec, 0);
   type Option = { id: BuildingId; cost: number; ratio: number };
   const options: Option[] = [];
   for (const b of BUILDINGS) {
     if (b.id === 'tree' || !g.isUnlocked(b.id)) continue;
     const cost = g.nextCost(b.id);
-    let value = (b.dollarsPerSec + FAN_VALUE * b.fansPerSec) * mult;
+    let value = (b.dollarsPerSec + FAN_VALUE * b.fansPerSec + seatValue(g, b.seats ?? 0)) * mult;
     if (b.productionBonus) value += base * b.productionBonus * mult;
     if (b.teamRating && g.owned(b.id) < 5) value += 2 * (g.matchReward(true).dollars / 45) * 2;
     if (value <= 0) continue;
     options.push({ id: b.id, cost, ratio: value / cost });
   }
-  // Améliorations : le meilleur gain par dollar parmi les bâtiments posés.
-  let level: { placementId: number; cost: number; ratio: number } | null = null;
+  // Améliorations : le meilleur gain par dollar parmi les bâtiments posés, acheté d'un bloc jusqu'au prochain palier.
+  let level: { placementId: number; target: number; cost: number; ratio: number } | null = null;
   for (const p of g.state.placements) {
-    const cost = g.levelUpCost(p.id);
-    if (cost === null) continue;
+    const target = g.nextStarTarget(p.id);
     const lv = p.level ?? 1;
-    const ratio = (unitValue(g, p) * (levelMultiplier(lv + 1) - levelMultiplier(lv)) * mult) / cost;
-    if (ratio > 0 && (!level || ratio > level.ratio)) level = { placementId: p.id, cost, ratio };
+    if (target === null || target <= lv) continue;
+    const { cost } = g.levelUpToCost(p.id, target);
+    if (!cost) continue;
+    const dlm = levelMultiplier(target) - levelMultiplier(lv);
+    const radio = getBuilding(p.buildingId).productionBonus ? (base * getBuilding(p.buildingId).productionBonus! * 0.25 * (starsOf(target) - starsOf(lv))) : 0;
+    const gain = radio + unitValue(g, p) * dlm + neighborGain(g, p, starsOf(lv), starsOf(target)) + seatValue(g, (getBuilding(p.buildingId).seats ?? 0) * dlm);
+    const ratio = (gain * mult) / cost;
+    if (ratio > 0 && (!level || ratio > level.ratio)) level = { placementId: p.id, target, cost, ratio };
   }
   // Achats possibles tout de suite (avec une place libre), du meilleur au moins bon rapport.
   const top = Math.max(level?.ratio ?? 0, ...options.filter((o) => hasRoom(g, o.id)).map((o) => o.ratio));
@@ -107,7 +139,13 @@ function bestPurchase(g: Game): Purchase | null {
     const spot = bestSpot(g, o.id);
     if (spot) return { kind: 'build', id: o.id, ...spot, ratio: o.ratio };
   }
-  if (level && level.cost <= g.state.dollars && level.ratio >= top * 0.5) return { kind: 'level', placementId: level.placementId, ratio: level.ratio };
+  if (level && level.ratio >= top * 0.5) {
+    // Palier entier si on peut se le payer, sinon un niveau de plus vers ce palier (comme un humain qui avance pas à pas).
+    if (level.cost <= g.state.dollars) return { kind: 'level', placementId: level.placementId, target: level.target, ratio: level.ratio };
+    const p = g.state.placements.find((x) => x.id === level.placementId)!;
+    const one = g.levelUpCost(p.id);
+    if (one !== null && one <= g.state.dollars) return { kind: 'level', placementId: p.id, target: Math.min(level.target, (p.level ?? 1) + 10), ratio: level.ratio };
+  }
   return null;
 }
 
@@ -121,8 +159,11 @@ function hasRoom(g: Game, id: BuildingId): boolean {
   return false;
 }
 
-/** La case libre qui donne le plus de bonus de voisinage. */
+let placing: Placing = 'malin';
+
+/** La case libre qui donne le plus de bonus de voisinage (ou la première trouvée en partant d'un coin au hasard). */
 function bestSpot(g: Game, id: BuildingId): { x: number; z: number } | null {
+  if (placing === 'hasard') return randomSpot(g, id);
   const size = getBuilding(id).size;
   let best: { x: number; z: number; score: number } | null = null;
   for (const d of DISTRICTS) {
@@ -130,13 +171,37 @@ function bestSpot(g: Game, id: BuildingId): { x: number; z: number } | null {
     for (let x = d.x; x <= d.x + d.size - size; x++) {
       for (let z = d.z; z <= d.z + d.size - size; z++) {
         if (!g.grid.canPlace(x, z, size)) continue;
-        const p = g.preview(id, x, z);
-        const score = p.self.bonus + p.boosts.reduce((s, b) => s + b.bonus, 0) + (p.district ? 0.15 : 0);
+        const score = spotValue(g, id, x, z, size);
         if (!best || score > best.score) best = { x, z, score };
       }
     }
   }
   return best;
+}
+
+/** Production gagnée par la ville en posant `id` en (x, z) : lui-même + ce que gagnent ou perdent ses voisins. */
+function spotValue(g: Game, id: BuildingId, x: number, z: number, size: number): number {
+  const ctx = contextOf(g.state);
+  const self = { buildingId: id, x, z, size, level: 1 };
+  const all = [...g.state.placements, self];
+  const val = (o: { dollarsPerSec: number; fansPerSec: number }) => o.dollarsPerSec + FAN_VALUE * o.fansPerSec;
+  let v = val(outputOf(self, all, ctx));
+  for (const q of g.state.placements) {
+    if (!reaches(self, q) && !reaches(q, self)) continue;
+    v += val(outputOf(q, all, ctx)) - val(outputOf(q, g.state.placements, ctx));
+  }
+  return v;
+}
+
+function randomSpot(g: Game, id: BuildingId): { x: number; z: number } | null {
+  const size = getBuilding(id).size;
+  const spots: { x: number; z: number }[] = [];
+  for (const d of DISTRICTS) {
+    if (!g.state.districts.includes(d.id)) continue;
+    for (let x = d.x; x <= d.x + d.size - size; x++) for (let z = d.z; z <= d.z + d.size - size; z++) if (g.grid.canPlace(x, z, size)) spots.push({ x, z });
+  }
+  if (!spots.length) return null;
+  return spots[(g.state.placements.length * 7919 + g.state.relocations * 31) % spots.length];
 }
 
 function manageTeam(g: Game, strategy: Strategy): void {
@@ -240,8 +305,11 @@ function prestige(g: Game, earned: number): boolean {
   return true;
 }
 
-export function simulate(hours = 100, dt = 1, decideEvery = 10, trace?: (t: number, g: Game) => void, strategy: Strategy = 'malin', seed?: number): SimResult {
+export function simulate(hours = 100, dt = 1, decideEvery = 10, trace?: (t: number, g: Game) => void, strategy: Strategy = 'malin', seed?: number, place: Placing = 'malin', relocate = true): SimResult {
+  placing = place;
   const g = new Game();
+  let balls = 0;
+  let ballSeen = false;
   if (seed !== undefined) g.state.rng = seed;
   const milestones: Milestone[] = [];
   const seen = new Set<string>();
@@ -263,14 +331,20 @@ export function simulate(hours = 100, dt = 1, decideEvery = 10, trace?: (t: numb
   const end = hours * 3600;
   for (let t = 0; t < end; t += dt) {
     g.tick(dt);
+    // Ballons d'or : un humain en ramasse à peu près un sur deux.
+    if (g.state.ball && !ballSeen) {
+      ballSeen = true;
+      if (balls++ % 2 === 0) g.collectBall();
+    } else if (!g.state.ball) ballSeen = false;
     if (trace && t % 60 === 0) trace(t, g);
     if (t % decideEvery === 0) {
       for (let n = 0; n < 50; n++) {
         const buy = bestPurchase(g);
         if (!buy) break;
         if (buy.kind === 'level') {
-          if (!g.levelUp(buy.placementId)) break;
-          levelUps++;
+          const n = g.levelUpTo(buy.placementId, buy.target);
+          if (!n) break;
+          levelUps += n;
         } else if (!g.build(buy.id, buy.x, buy.z).ok) break;
         waits.push(t - lastBuy);
         hourLongest = Math.max(hourLongest, t - lastBuy);
@@ -294,12 +368,13 @@ export function simulate(hours = 100, dt = 1, decideEvery = 10, trace?: (t: numb
         payrollSum += ratesOf(st).payroll;
         payrollN++;
       }
-      if (prestige(g, earned)) {
+      if (relocate && prestige(g, earned)) {
         for (const k of ['wins', 'losses', 'titles', 'seasons'] as const) team[k] += before[k];
         earned += gain;
         mark(t, `Déménagement n° ${g.state.relocations}`);
       }
       if (g.state.objective >= 12) mark(t, 'Tous les objectifs guidés');
+      for (const e of g.events) if (e.kind === 'star') mark(t, `1re étoile ${'★'.repeat(e.stars)}`);
       g.events.length = 0;
     }
     if ((t + dt) % 3600 === 0) {

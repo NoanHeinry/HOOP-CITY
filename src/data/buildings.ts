@@ -16,12 +16,18 @@ export interface BuildingDef {
   unlockFans: number;
   /** Hausse du prix à chaque exemplaire (sinon la valeur générale). */
   costGrowth?: number;
+  /** Places de spectateurs (× multiplicateur de niveau) : seuls les fans assis paient la billetterie. */
+  seats?: number;
   /** Bonus multiplicatif sur toute la production (0.08 = +8 %). */
   productionBonus?: number;
   /** Points ajoutés à la note de l'équipe. */
   teamRating?: number;
   /** Bonus de voisinage : +x de production si un bâtiment de ce type touche celui-ci (0.2 = +20 %). */
   neighbors?: Partial<Record<BuildingId, number>>;
+  /** Noms du bâtiment à chaque étoile (★1 à ★4). */
+  evolutions?: string[];
+  /** Effet spécial débloqué à ★3. */
+  starPerk?: string;
 }
 
 export type DistrictId = 'centre' | 'port' | 'campus';
@@ -50,6 +56,8 @@ export const BALANCE = {
   costGrowth: data.costGrowth,
   refundRate: data.refundRate,
   dollarsPerFan: data.dollarsPerFan,
+  /** Places de base (tribunes du quartier) avant tout bâtiment. */
+  baseSeats: data.baseSeats,
   startDollars: data.startDollars,
   /** Fans à gagner dans une ville pour 1 trophée (puis racine carrée). */
   prestigeFans: data.prestigeFans,
@@ -60,6 +68,22 @@ export const BALANCE = {
   doubleEvery: data.doubleEvery,
   /** Niveaux d'amélioration permis par ligue (ligue 1 : 5, ligue 2 : 10…). */
   levelsPerTier: data.levelsPerTier,
+  /** Niveaux des paliers d'étoiles (★1 à ★4) : chacun double la production et change le bâtiment. */
+  starLevels: data.starLevels,
+  /** Niveau max des bâtiments selon la ligue, puis + maxLevelPerTitle par titre dans la plus haute. */
+  tierMaxLevel: data.tierMaxLevel,
+  maxLevelPerTitle: data.maxLevelPerTitle,
+  /** Le bonus donné à un voisin grandit de +50 % par étoile du donneur. */
+  starNeighborBoost: data.starNeighborBoost,
+  /** Ensemble complet : +50 % quand tous les voisins favorables d'un bâtiment sont là. */
+  comboBonus: data.comboBonus,
+  /** À ★3, le voisinage porte à 2 cases (sinon seulement les bâtiments collés). */
+  stackNeighbors: (data as { stackNeighbors?: boolean }).stackNeighbors ?? false,
+  starReach: (data as { starReach?: boolean }).starReach ?? false,
+  /** Bonus global de chaque Monument (bâtiment ★4). */
+  monumentBonus: data.monumentBonus,
+  /** Prime à chaque nouvelle étoile : N secondes de la production du bâtiment. */
+  inaugurationSeconds: data.inaugurationSeconds,
   /** Côté de la carte entière, en cases (tous les quartiers tiennent dedans). */
   mapSize: data.mapSize,
 };
@@ -84,3 +108,12 @@ export function getDistrict(id: DistrictId): DistrictDef {
 export function districtAt(x: number, z: number): DistrictDef | null {
   return DISTRICTS.find((d) => x >= d.x && z >= d.z && x < d.x + d.size && z < d.z + d.size) ?? null;
 }
+
+/** Nom affiché d'un bâtiment selon ses étoiles. */
+export function evolutionName(id: BuildingId, stars: number): string {
+  const def = getBuilding(id);
+  return stars > 0 ? (def.evolutions?.[stars - 1] ?? def.name) : def.name;
+}
+
+/** Bâtiments qui ont des étoiles (tout sauf la décoration). */
+export const STAR_BUILDINGS = () => BUILDINGS.filter((b) => b.evolutions?.length).map((b) => b.id);
