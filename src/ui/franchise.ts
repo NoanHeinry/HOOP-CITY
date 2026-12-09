@@ -1,5 +1,6 @@
 import { BALANCE } from '../data/buildings';
 import { MAX_ROSTER, TEAM_UNLOCK_FANS, type Game } from '../core/game';
+import { ACHIEVEMENT_BONUS, ACHIEVEMENTS, GROUP_NAMES, type AchievementGroup } from '../core/achievements';
 import { overall, POSITION_NAMES, POSITIONS, STAT_KEYS, teamProfile, TRAININGS_PER_SEASON, type Player, type StatKey } from '../core/players';
 import { UPGRADES } from '../core/prestige';
 import { fmt1, LEAGUES, perGame, pct, TEAM_NAME } from '../core/season';
@@ -504,6 +505,22 @@ export class FranchisePanel {
         <button class="cta" data-act="relocate" ${gain < 1 ? 'disabled' : ''}>${gain < 1 ? `Il faut ${formatNumber(BALANCE.prestigeFans)} fans` : `Déménager · +${gain} ${ICON.trophy(15)}`}</button>
       </div>
       <h3 class="sec">Bonus permanents</h3>
-      <div class="upgrades">${ups}</div>`;
+      <div class="upgrades">${ups}</div>
+      ${this.renderAchievements()}`;
+  }
+
+  /** Succès : la liste complète, débloqués en couleur, avec leur bonus total. */
+  private renderAchievements(): string {
+    const got = new Set(this.game.state.achievements);
+    const groups = (Object.keys(GROUP_NAMES) as AchievementGroup[]).map((grp) => {
+      const list = ACHIEVEMENTS.filter((a) => a.group === grp);
+      const tiles = list
+        .map((a) => `<li class="${got.has(a.id) ? 'got' : ''}"><i>${got.has(a.id) ? ICON.trophy(16) : ICON.lock(14)}</i><div><b>${esc(a.name)}</b><small>${esc(a.text)}</small></div></li>`)
+        .join('');
+      return `<div class="ach-group"><h5>${GROUP_NAMES[grp]} <small>${list.filter((a) => got.has(a.id)).length}/${list.length}</small></h5><ul class="ach">${tiles}</ul></div>`;
+    });
+    return `<div class="eyebrow-title" id="succes"><span>Succès</span><small>${got.size}/${ACHIEVEMENTS.length} · +${Math.round(got.size * ACHIEVEMENT_BONUS * 100)} % de production</small></div>
+      <p class="fr-hint">Chaque succès donne +${Math.round(ACHIEVEMENT_BONUS * 100)} % de toute la production, pour toujours (même après un déménagement).</p>
+      <div class="ach-groups">${groups.join('')}</div>`;
   }
 }

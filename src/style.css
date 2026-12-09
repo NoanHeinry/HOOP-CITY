@@ -774,3 +774,39 @@ h3.sec { margin: 4px 0 0; }
 .bmax svg { flex: none; margin-top: 2px; color: var(--muted); }
 .bld-card { width: 296px; }
 .bld-card .bact .cta { white-space: nowrap; font-size: 15px; }
+
+/* ---------- Tutoriel (coach) ---------- */
+.tuto { position: fixed; left: 0; top: 0; z-index: 60; width: 300px; padding: 12px 16px 14px; background: var(--ink); color: #fff; border-radius: 14px; box-shadow: 0 14px 34px rgba(13, 18, 22, 0.35); font-size: 13.5px; line-height: 1.45; transition: transform 0.25s ease; }
+.tuto p { margin: 6px 0 0; }
+.tuto b { color: var(--g1); }
+.tuto kbd { display: inline-block; min-width: 20px; padding: 0 5px; border-radius: 5px; background: rgba(255, 255, 255, 0.14); font: 700 11px/18px var(--display); text-align: center; }
+.tuto-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.tuto-head small { font-family: var(--display); font-weight: 800; font-size: 13px; letter-spacing: 1.4px; text-transform: uppercase; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.tuto-head button { font-size: 11px; color: rgba(255, 255, 255, 0.55); text-decoration: underline; text-underline-offset: 2px; }
+.tuto-head button:hover { color: #fff; }
+.tuto .cta { margin-top: 10px; }
+.tuto-arrow { position: absolute; left: var(--ax, 50%); width: 14px; height: 14px; margin-left: -7px; background: var(--ink); transform: rotate(45deg); }
+.tuto[data-side='below'] .tuto-arrow { top: -6px; }
+.tuto[data-side='above'] .tuto-arrow { bottom: -6px; }
+.tuto[data-side='none'] .tuto-arrow { display: none; }
+.tuto-glow { position: relative; animation: tuto-glow 1.4s ease-in-out infinite; z-index: 2; }
+@keyframes tuto-glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(46, 230, 111, 0.7), var(--shadow); } 50% { box-shadow: 0 0 0 9px rgba(46, 230, 111, 0), var(--shadow); } }
+
+/* ---------- Succès ---------- */
+.ach-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.ach-group h5 { margin: 0 0 8px; font-family: var(--display); font-weight: 800; font-size: 15px; letter-spacing: 1.2px; text-transform: uppercase; }
+.ach-group h5 small { color: var(--muted); letter-spacing: 0.5px; margin-left: 4px; }
+.ach { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.ach li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: #fff; border-radius: 10px; opacity: 0.6; }
+.ach li i { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: var(--soft); color: var(--muted); }
+.ach li b { display: block; font-size: 13px; }
+.ach li small { display: block; font-size: 11.5px; color: var(--muted); }
+.ach li.got { opacity: 1; box-shadow: 0 1px 2px rgba(13, 18, 22, 0.06); }
+.ach li.got i { background: var(--grad); color: #fff; }
+.toast.ach { background: var(--ink); color: #fff; }
+.ach-pop { position: absolute; top: 72px; right: 14px; z-index: 9; display: flex; align-items: center; gap: 12px; width: 300px; padding: 12px 16px 12px 12px; background: var(--ink); color: #fff; box-shadow: 0 14px 34px rgba(13, 18, 22, 0.3); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%); transform: translateX(calc(100% + 20px)); transition: transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2); pointer-events: none; }
+.ach-pop.show { transform: none; }
+.ach-pop i { flex: none; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 50%; background: var(--grad); }
+.ach-pop small { display: block; font-family: var(--display); font-weight: 800; font-size: 12px; letter-spacing: 1.4px; text-transform: uppercase; color: var(--g1); }
+.ach-pop b { display: block; font-family: var(--display); font-weight: 800; font-size: 20px; line-height: 1.05; text-transform: uppercase; }
+.ach-pop span { display: block; font-size: 11.5px; color: rgba(255, 255, 255, 0.7); }

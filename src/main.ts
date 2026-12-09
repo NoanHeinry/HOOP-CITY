@@ -5,6 +5,7 @@ import '@fontsource/inter/latin-400.css';
 import '@fontsource/inter/latin-600.css';
 import '@fontsource/inter/latin-700.css';
 import './style.css';
+import { ACHIEVEMENT_BONUS } from './core/achievements';
 import { Game } from './core/game';
 import { BUILDINGS, getBuilding, getDistrict } from './data/buildings';
 import { CityView } from './render/cityView';
@@ -16,6 +17,7 @@ import { DistrictTags } from './ui/districts';
 import { FranchisePanel } from './ui/franchise';
 import { MatchCard } from './ui/matchCard';
 import { Toolbar, type Tool } from './ui/toolbar';
+import { Tutorial } from './ui/tutorial';
 import { formatNumber } from './utils/format';
 
 const TICK = 0.1; // le noyau avance par pas fixes de 100 ms
@@ -133,6 +135,7 @@ const toolbar = new Toolbar(app, {
     toolbar.toast('Nouvelle partie : commence par un stand de snacks', 'good');
   },
   onFranchise: () => franchise.toggle(),
+  onTutorial: () => tutorial.restart(),
 });
 
 const franchise = new FranchisePanel(
@@ -155,6 +158,8 @@ const franchise = new FranchisePanel(
   },
   (text, kind) => toolbar.toast(text, kind),
 );
+
+const tutorial = new Tutorial(app, !loaded || loaded.state.placements.length === 0);
 
 const matchCard = new MatchCard(app, (detail) => franchise.openMatch(detail));
 
@@ -220,13 +225,22 @@ const districtTags = new DistrictTags(app, game, (id) => city.districtCenter(id)
 
 /** Affiche les événements du jeu (matchs, objectifs…) sous forme de messages. */
 function showEvents(): void {
-  for (const e of game.events.splice(0)) {
+  const events = game.events.splice(0);
+  // Plusieurs succès d'un coup (ancienne sauvegarde, gros achat) : une seule carte.
+  const ach = events.filter((e) => e.kind === 'achievement');
+  if (ach.length > 2) {
+    toolbar.achievement(`${ach.length} succès`, 'Débloqués d’un coup, à voir dans Héritage', `+${Math.round(ach.length * ACHIEVEMENT_BONUS * 100)} % de production`);
+  }
+  for (const e of events) {
+    if (e.kind === 'achievement' && ach.length > 2) continue;
     if (e.kind === 'match') {
       const r = e.report;
       const score = r.home ? `${r.game.hs}-${r.game.as}` : `${r.game.as}-${r.game.hs}`;
       // Écran Franchise ouvert : un simple message ; sinon la carte d'après-match.
       if (franchise.open) toolbar.toast(`${r.won ? 'Victoire' : 'Défaite'} ${score} contre les ${r.opp.nick} · +${formatNumber(e.rewardFans)} fans`, r.won ? 'good' : 'bad');
       else matchCard.show(r, e.rewardFans);
+    } else if (e.kind === 'achievement') {
+      toolbar.achievement(e.name, e.text, `+${Math.round(ACHIEVEMENT_BONUS * 100)} % de production`);
     } else if (e.kind === 'objective') {
       toolbar.toast(`Objectif atteint : ${e.text}${e.reward ? ` · +${formatNumber(e.reward)} $` : ''}`, 'good');
     } else {
@@ -282,7 +296,7 @@ setTimeout(() => {
   toolbar.setThumbnails(thumbs);
   buildingCard.setThumbnails(thumbs);
 }, 50);
-if (game.state.placements.length === 0) toolbar.toast('Construis un stand de snacks pour gagner tes premiers dollars', 'info');
+if (game.state.placements.length === 0 && !tutorial.active) toolbar.toast('Construis un stand de snacks pour gagner tes premiers dollars', 'info');
 
 function refreshHover(): void {
   if (!pointerInside || tool === null || tool === 'demolish') {
@@ -452,6 +466,7 @@ function loop(now: number): void {
     showEvents();
     if (tool && tool !== 'demolish') refreshHover();
     buildingCard.refresh(game);
+    tutorial.update({ game, tool, catalogOpen: toolbar.catalogOpen, franchiseOpen: franchise.open, cardOpen: buildingCard.open });
     uiAcc = 0;
   }
   city.update(now);

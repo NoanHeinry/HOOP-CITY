@@ -160,3 +160,18 @@ describe('équilibrage J4', () => {
     expect(g.maxLevel()).toBe(before + 5);
   });
 });
+
+describe('succès', () => {
+  it('se débloquent, donnent +2 % de production et survivent au déménagement', () => {
+    const g = new Game();
+    const base = g.rates().multiplier;
+    g.build('snack', 0, 0);
+    g.tick(1);
+    expect(g.state.achievements).toContain('build-1');
+    expect(g.events.some((e) => e.kind === 'achievement')).toBe(true);
+    expect(g.rates().multiplier).toBeCloseTo(base * 1.02);
+    g.state.totalFans = 1e12;
+    g.relocate();
+    expect(g.state.achievements).toContain('build-1');
+  });
+});

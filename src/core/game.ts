@@ -1,6 +1,7 @@
 import { BALANCE, DISTRICTS, districtAt, getBuilding, getDistrict, type BuildingId, type DistrictId } from '../data/buildings';
 import { cityOutput, neighborBonus, outputOf, touches, type NeighborBonus } from './adjacency';
 import { formatNumber } from '../utils/format';
+import { ACHIEVEMENT_BONUS, ACHIEVEMENTS } from './achievements';
 import { createRandom } from '../utils/random';
 import { CityGrid, type Placement } from './grid';
 import { OBJECTIVES } from './objectives';
@@ -47,6 +48,8 @@ export interface GameState {
   hype: number;
   winStreak: number;
   trophies: number;
+  /** Succès débloqués (ids), gardés après un déménagement. */
+  achievements: string[];
   upgrades: Upgrades;
   relocations: number;
   objective: number;
@@ -115,6 +118,7 @@ export type GameEvent =
   | { kind: 'season'; text: string }
   | { kind: 'draft'; text: string }
   | { kind: 'objective'; text: string; reward: number }
+  | { kind: 'achievement'; id: string; name: string; text: string }
   | { kind: 'team'; text: string };
 
 export type BuildResult = { ok: true; placement: Placement } | { ok: false; reason: 'locked' | 'money' | 'space' };
@@ -153,7 +157,7 @@ export interface Rates {
 export function multiplierOf(state: GameState): number {
   let radio = 0;
   for (const p of state.placements) radio += getBuilding(p.buildingId).productionBonus ?? 0;
-  return (1 + 0.25 * state.upgrades.marketing) * (1 + radio) * (1 + state.hype);
+  return (1 + 0.25 * state.upgrades.marketing) * (1 + radio) * (1 + state.hype) * (1 + ACHIEVEMENT_BONUS * (state.achievements?.length ?? 0));
 }
 
 /**
@@ -167,7 +171,7 @@ export function ratesOf(state: GameState): Rates {
   return { dollarsPerSec: dollarsPerSec * multiplier, fansPerSec: city.fansPerSec * multiplier, multiplier };
 }
 
-export function newGameState(keep?: Pick<GameState, 'trophies' | 'upgrades' | 'relocations' | 'rng' | 'objective'> & Partial<Pick<GameState, 'history' | 'records'>>): GameState {
+export function newGameState(keep?: Pick<GameState, 'trophies' | 'upgrades' | 'relocations' | 'rng' | 'objective'> & Partial<Pick<GameState, 'history' | 'records' | 'achievements'>>): GameState {
   const upgrades = keep?.upgrades ?? emptyUpgrades();
   return {
     dollars: BALANCE.startDollars + 500 * upgrades.capital,
@@ -189,6 +193,7 @@ export function newGameState(keep?: Pick<GameState, 'trophies' | 'upgrades' | 'r
     hype: 0,
     winStreak: 0,
     trophies: keep?.trophies ?? 0,
+    achievements: keep?.achievements ?? [],
     upgrades,
     relocations: keep?.relocations ?? 0,
     objective: keep?.objective ?? 0,
@@ -435,6 +440,24 @@ export class Game {
       if (this.state.nextMatchIn <= 0) this.playMatch();
     }
     this.checkObjectives();
+    this.achievementClock += dt;
+    if (this.achievementClock >= 1) {
+      this.achievementClock = 0;
+      this.checkAchievements();
+    }
+  }
+
+  private achievementClock = 0;
+
+  /** Débloque les succès atteints (vérifié une fois par seconde, et après un match). */
+  checkAchievements(): void {
+    const got = this.state.achievements;
+    for (const a of ACHIEVEMENTS) {
+      if (got.includes(a.id) || !a.check(this)) continue;
+      got.push(a.id);
+      this.events.push({ kind: 'achievement', id: a.id, name: a.name, text: a.text });
+      this.changed();
+    }
   }
 
   private gain(dollars: number, fans: number): void {
@@ -794,7 +817,7 @@ export class Game {
     if (gained < 1) return 0;
     const old = this.state;
     const best = [...old.roster].sort((a, b) => overall(b) - overall(a))[0];
-    this.state = newGameState({ trophies: old.trophies + gained, upgrades: old.upgrades, relocations: old.relocations + 1, rng: old.rng, objective: old.objective, history: old.history, records: old.records });
+    this.state = newGameState({ trophies: old.trophies + gained, upgrades: old.upgrades, relocations: old.relocations + 1, rng: old.rng, objective: old.objective, history: old.history, records: old.records, achievements: old.achievements });
     this.state.nextPlayerId = old.nextPlayerId;
     if (old.upgrades.legacy > 0 && best) this.state.roster = [best];
     for (const p of [...this.grid.all()]) this.grid.remove(p.id);

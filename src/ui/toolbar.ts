@@ -18,6 +18,7 @@ export interface ToolbarCallbacks {
   onImport: (code: string) => string | null;
   onReset: () => void;
   onFranchise: () => void;
+  onTutorial: () => void;
 }
 
 type Category = 'revenus' | 'fans' | 'bonus' | 'deco';
@@ -64,9 +65,11 @@ export class Toolbar {
   private lastGame: Game | null = null;
   private thumbs = new Map<BuildingId, string>();
   private filter: Category | 'tous' = 'tous';
+  private readonly root: HTMLElement;
 
   constructor(root: HTMLElement, cb: ToolbarCallbacks) {
     this.cb = cb;
+    this.root = root;
     this.q = <T extends HTMLElement = HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
     root.insertAdjacentHTML(
       'beforeend',
@@ -113,6 +116,7 @@ export class Toolbar {
          <section><h5>Partie</h5>
            <button class="row" data-act="export">${ICON.download(15)}Exporter la sauvegarde</button>
            <button class="row" data-act="import">${ICON.upload(15)}Importer une sauvegarde</button>
+           <button class="row" data-act="tutorial">${ICON.target(15)}Revoir le tutoriel</button>
            <button class="row danger" data-act="reset">${ICON.reset(15)}Nouvelle partie</button>
            <small id="saved"></small>
          </section>
@@ -183,6 +187,10 @@ export class Toolbar {
     on('export', () => this.openExport());
     on('import', () => this.openImport());
     on('reset', () => this.openReset());
+    on('tutorial', () => {
+      this.toggleMenu();
+      cb.onTutorial();
+    });
     on('demolish', () => this.select(this.tool === 'demolish' ? null : 'demolish'));
     on('catalog', () => this.toggleCatalog());
     on('close-catalog', () => this.toggleCatalog(false));
@@ -213,6 +221,10 @@ export class Toolbar {
   }
 
   /** Ouvre ou ferme le catalogue de construction. */
+  get catalogOpen(): boolean {
+    return !this.q('.catalog').hidden;
+  }
+
   toggleCatalog(force?: boolean): void {
     const cat = this.q('.catalog');
     const open = force ?? !!cat.hidden;
@@ -333,6 +345,36 @@ export class Toolbar {
       }
       buy.disabled = !unlocked;
     }
+  }
+
+  private achQueue: { name: string; text: string }[] = [];
+  private achBusy = false;
+
+  /** Carte « Succès débloqué » en haut à droite ; plusieurs succès d'affilée passent l'un après l'autre. */
+  achievement(name: string, text: string, bonus: string): void {
+    this.achQueue.push({ name, text: `${text} · ${bonus}` });
+    if (!this.achBusy) this.nextAchievement();
+  }
+
+  private nextAchievement(): void {
+    const next = this.achQueue.shift();
+    if (!next) {
+      this.achBusy = false;
+      return;
+    }
+    this.achBusy = true;
+    const el = document.createElement('div');
+    el.className = 'ach-pop';
+    el.innerHTML = `<i>${ICON.trophy(20)}</i><div><small>Succès débloqué</small><b>${esc(next.name)}</b><span>${esc(next.text)}</span></div>`;
+    this.root.appendChild(el);
+    requestAnimationFrame(() => el.classList.add('show'));
+    window.setTimeout(() => {
+      el.classList.remove('show');
+      window.setTimeout(() => {
+        el.remove();
+        this.nextAchievement();
+      }, 300);
+    }, 3800);
   }
 
   toast(text: string, kind: 'info' | 'bad' | 'good' = 'info'): void {
