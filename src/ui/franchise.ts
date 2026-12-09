@@ -163,6 +163,19 @@ export class FranchisePanel {
     this.redraw();
   }
 
+  /** Onglet suivant (dir = 1) ou précédent (dir = -1), en sautant ceux qui sont cachés. Raccourcis ← et →. */
+  cycleTab(dir: 1 | -1): void {
+    const tabs = [...this.el.querySelectorAll<HTMLElement>('[data-tab]')].filter((b) => !b.hidden);
+    const i = tabs.findIndex((b) => b.dataset.tab === this.tab);
+    tabs[(i + dir + tabs.length) % tabs.length].click();
+  }
+
+  /** Bouton « Jouer » du bandeau (raccourci J). */
+  playNext(): void {
+    const btn = this.el.querySelector<HTMLButtonElement>('[data-act=play]');
+    if (btn && !btn.hidden && !btn.disabled) btn.click();
+  }
+
   private redraw(top = false): void {
     this.shownRevision = -1;
     this.refresh();

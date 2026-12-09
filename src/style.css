@@ -374,6 +374,10 @@ h3.sec { margin: 4px 0 0; }
 .district-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
 .district-tag { position: absolute; left: 0; top: 0; width: 210px; padding: 12px 14px 14px; background: rgba(255, 255, 255, 0.96); color: var(--ink); clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); pointer-events: auto; text-align: center; }
 .district-layer { filter: drop-shadow(0 10px 22px rgba(13, 18, 22, 0.25)); }
+.district-tag { animation: tag-pop 0.16s ease-out; }
+@keyframes tag-pop { from { opacity: 0; margin-top: 8px; } }
+.district-tag .x { position: absolute; top: 6px; right: 8px; width: 24px; height: 24px; border-radius: 50%; font-size: 19px; line-height: 1; color: var(--muted); }
+.district-tag .x:hover { background: var(--soft); color: var(--ink); }
 .district-tag .lock { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--ink); color: #fff; margin-bottom: 6px; }
 .district-tag small { display: block; font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
 .district-tag b { display: block; font-family: var(--display); font-weight: 800; font-size: 24px; text-transform: uppercase; line-height: 1.05; }
@@ -975,3 +979,22 @@ h3.sec { margin: 4px 0 0; }
 @media (max-width: 1280px) { .fr-tabs button { padding: 0 10px; font-size: 17px; } .fr-tabs button.on::after { left: 10px; right: 10px; } .fr-team h2 { font-size: 26px; } }
 @media (max-width: 760px) { .pc-deal { flex-wrap: wrap; } }
 .ct-promo { margin: 0; padding: 10px 14px; background: #e3fbef; color: #0a6b4a; font-size: 12.5px; line-height: 1.45; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%); }
+
+/* ---------- Raccourcis clavier ---------- */
+.hot { position: absolute; top: 10px; left: 10px; z-index: 1; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.92); color: var(--ink); font: 800 13px/22px var(--display); text-align: center; box-shadow: 0 2px 0 rgba(13, 18, 22, 0.18); }
+.menu .kbd-ico { display: inline-grid; place-items: center; width: 15px; height: 15px; border: 1.5px solid currentColor; border-radius: 4px; font: 800 9px/1 var(--display); }
+.keys-help { position: absolute; inset: 0; z-index: 12; display: grid; place-items: center; padding: 24px; background: rgba(12, 18, 24, 0.45); backdrop-filter: blur(3px); animation: fade 0.18s ease-out; }
+.keys-help[hidden] { display: none; }
+.keys-panel { width: min(760px, 100%); max-height: calc(100vh - 48px); overflow: auto; background: #fff; color: var(--ink); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.35); clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); animation: rise 0.22s ease-out; }
+.keys-panel > header { display: flex; align-items: center; justify-content: space-between; padding: 22px 26px 6px; }
+.keys-panel > header small { display: block; font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); }
+.keys-panel > header h2 { margin: 0; font-family: var(--display); font-weight: 800; font-size: 40px; line-height: 0.95; text-transform: uppercase; }
+.keys-panel > header .round { box-shadow: none; border: 1px solid var(--line); }
+.keys-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 30px; padding: 14px 26px 26px; }
+.keys-group h5 { margin: 0 0 8px; padding-left: 10px; border-left: 3px solid var(--g1); font-size: 11px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; color: var(--muted); }
+.keys-group ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
+.keys-group li { display: grid; grid-template-columns: 128px 1fr; align-items: center; gap: 10px; font-size: 13px; color: var(--ink-2); }
+.keys-group .combo { display: flex; flex-wrap: nowrap; gap: 4px; align-items: center; }
+.keys-group kbd { min-width: 26px; height: 26px; padding: 0 7px; border-radius: 7px; background: var(--ink); color: #fff; font: 800 14px/26px var(--display); text-align: center; box-shadow: 0 2px 0 rgba(13, 18, 22, 0.35); }
+.keys-group .to { font-size: 11px; color: var(--muted); }
+@media (max-width: 640px) { .keys-groups { grid-template-columns: 1fr; } }

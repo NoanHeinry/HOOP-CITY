@@ -7,8 +7,9 @@ import { ICON } from './icons';
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /**
- * Étiquettes posées sur les quartiers encore fermés : nom, avantage, conditions et bouton de déblocage.
- * Elles suivent la caméra (position projetée à l'écran).
+ * Étiquettes des quartiers encore fermés : nom, avantage, conditions et bouton de déblocage.
+ * Cachées par défaut : une seule s'affiche, quand le joueur clique sur le terrain bloqué.
+ * Elle suit la caméra (position projetée à l'écran).
  */
 export class DistrictTags {
   private readonly layer: HTMLDivElement;
@@ -16,6 +17,8 @@ export class DistrictTags {
   private readonly anchors = new Map<DistrictId, THREE.Vector3>();
   private game: Game;
   private lastKey = '';
+  /** Quartier dont l'étiquette est ouverte (un seul à la fois). */
+  private shown: DistrictId | null = null;
   private readonly onUnlock: (id: DistrictId) => void;
 
   constructor(root: HTMLElement, game: Game, anchor: (id: DistrictId) => THREE.Vector3, onUnlock: (id: DistrictId) => void) {
@@ -34,27 +37,54 @@ export class DistrictTags {
       this.anchors.set(def.id, anchor(def.id).setY(1.2));
     }
     this.layer.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('[data-close]')) {
+        this.hide();
+        return;
+      }
       const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-unlock]');
       if (btn && !btn.disabled) this.onUnlock(btn.dataset.unlock as DistrictId);
     });
+    this.layer.addEventListener('pointerdown', (e) => e.stopPropagation());
   }
 
   setGame(game: Game): void {
     this.game = game;
+    this.shown = null;
     this.lastKey = '';
+  }
+
+  /** Ouvre l'étiquette d'un quartier fermé (après un clic sur son terrain). Renvoie false s'il est déjà ouvert. */
+  show(id: DistrictId): boolean {
+    if (!this.tags.has(id) || this.game.state.districts.includes(id)) return false;
+    this.shown = id;
+    this.lastKey = '';
+    this.refresh();
+    return true;
+  }
+
+  hide(): void {
+    if (this.shown === null) return;
+    this.shown = null;
+    this.lastKey = '';
+    this.refresh();
+  }
+
+  get open(): boolean {
+    return this.shown !== null;
   }
 
   /** Contenu des étiquettes (seulement s'il a changé). */
   refresh(): void {
     const list = this.game.districts().filter((d) => d.def.id !== 'centre');
-    const key = list.map((d) => `${d.def.id}:${d.status.unlocked}:${d.status.missing.join('|')}`).join(';');
+    const key = this.shown + ';' + list.map((d) => `${d.def.id}:${d.status.unlocked}:${d.status.missing.join('|')}`).join(';');
     if (key === this.lastKey) return;
     this.lastKey = key;
     for (const { def, status } of list) {
       const tag = this.tags.get(def.id)!;
-      tag.hidden = status.unlocked;
-      if (status.unlocked) continue;
-      tag.innerHTML = `<span class="lock">${ICON.lock(14)}</span>
+      if (status.unlocked && this.shown === def.id) this.shown = null;
+      tag.hidden = status.unlocked || this.shown !== def.id;
+      if (tag.hidden) continue;
+      tag.innerHTML = `<button class="x" data-close aria-label="Fermer">×</button><span class="lock">${ICON.lock(14)}</span>
         <small>Quartier à débloquer</small><b>${esc(def.name)}</b><p>${esc(def.description)}</p>
         <button class="cta" data-unlock="${def.id}" ${status.canUnlock ? '' : 'disabled'}>${
           status.canUnlock ? `Débloquer · ${formatNumber(def.cost)} $` : `Manque : ${esc(status.missing.join(', '))}`
