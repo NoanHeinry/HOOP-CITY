@@ -719,7 +719,7 @@ function loop(now: number): void {
     showEvents();
     if (tool && tool !== 'demolish') refreshHover();
     buildingCard.refresh(game);
-    tutorial.update({ game, tool, catalogOpen: toolbar.catalogOpen, franchiseOpen: franchise.open, cardOpen: buildingCard.open });
+    tutorial.update({ game, tool, catalogOpen: toolbar.catalogOpen, franchiseOpen: franchise.open, franchiseTab: franchise.currentTab, cardOpen: buildingCard.open });
     uiAcc = 0;
   }
   panWithKeys(frameDt);

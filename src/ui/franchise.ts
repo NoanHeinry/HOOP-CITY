@@ -160,6 +160,11 @@ export class FranchisePanel {
     return !this.el.hidden;
   }
 
+  /** Onglet affiché (le coach s'en sert pour guider l'intersaison). */
+  get currentTab(): string {
+    return this.tab;
+  }
+
   toggle(force?: boolean): void {
     this.el.hidden = !(force ?? !!this.el.hidden);
     this.selected = null;
@@ -222,10 +227,12 @@ export class FranchisePanel {
         break;
       }
       case 'to-draft':
+        g.confirmContracts();
         this.setTab('recrutement');
         this.redraw(true);
         return;
       case 'to-team':
+        g.confirmContracts();
         this.setTab('equipe');
         this.redraw(true);
         return;
@@ -238,6 +245,18 @@ export class FranchisePanel {
           this.setTab('recrutement');
           this.redraw(true);
           return;
+        }
+        // Première intersaison : on valide d'abord les contrats, puis on lance la saison à la main.
+        if (g.offseasonStep() === 'contracts') {
+          this.setTab('contrats');
+          this.redraw(true);
+          return;
+        }
+        if (g.offseasonStep() === 'launch') {
+          g.launchSeason();
+          this.setTab('equipe');
+          this.toast(`La saison ${g.state.season?.number ?? ''} commence !`, 'good');
+          break;
         }
         g.playMatch();
         break;
@@ -340,15 +359,19 @@ export class FranchisePanel {
       playBtn.hidden = false;
       const label = g.draftOpen() ? 'Draft' : s.phase === 'terminée' ? 'Nouvelle saison' : s.phase === 'playoffs' ? (s.bracket?.semis.length ? 'Finale' : 'Demi-finales') : `Journée ${s.round + 1}/${s.rounds.length}`;
       const left = g.draftOpen() ? g.state.draft!.timer : g.state.nextMatchIn;
-      this.timer.textContent = `${label} · ${Math.max(0, Math.ceil(left))} s`;
-      playBtn.textContent = g.draftOpen() ? 'Choisir' : 'Jouer';
+      const step = g.offseasonStep();
+      // Première intersaison : pas de compte à rebours, le jeu attend tes choix.
+      this.timer.textContent = g.guidedOffseason()
+        ? step === 'contracts' ? 'Intersaison · contrats à décider' : step === 'draft' ? 'Intersaison · à toi de choisir' : 'Intersaison · tout est prêt'
+        : `${label} · ${Math.max(0, Math.ceil(left))} s`;
+      playBtn.textContent = step === 'contracts' ? 'Contrats' : g.draftOpen() ? 'Choisir' : step === 'launch' ? `Lancer la saison ${s.number + 1}` : 'Jouer';
     }
     this.el.querySelector('[data-tab=recrutement]')!.classList.toggle('alert', g.draftOpen());
     // Onglet Contrats : seulement entre deux saisons, quand des contrats se terminent.
     const ct = this.el.querySelector<HTMLElement>('[data-tab=contrats]')!;
     const ctOpen = g.contractsOpen();
     ct.hidden = !ctOpen;
-    ct.classList.toggle('alert', ctOpen && g.expiring().some((p) => p.decision === undefined));
+    ct.classList.toggle('alert', ctOpen && g.state.contractsDone !== s?.number && g.expiring().some((p) => p.decision === undefined));
     if (!ctOpen && this.tab === 'contrats') this.setTab('equipe');
     const dt = this.el.querySelector('#draftTimer');
     if (dt && g.state.draft) dt.textContent = `${Math.max(0, Math.ceil(g.state.draft.timer))} s`;
@@ -531,13 +554,13 @@ export class FranchisePanel {
         <div class="hero-kpis draft-kpis">
           <div><small>Ton choix</small><b>${mine}<span>/ ${d.order.length}</span></b></div>
           <div><small>Choix faits</small><b>${d.picks.length}<span>/ ${d.order.length}</span></b></div>
-          ${open ? `<div><small>Choix automatique dans</small><b id="draftTimer">${Math.ceil(d.timer)} s</b></div>` : ''}
+          ${open ? (g.learned().draft ? `<div><small>Choix automatique dans</small><b id="draftTimer">${Math.ceil(d.timer)} s</b></div>` : '<div><small>Temps</small><b>Libre</b></div>') : ''}
         </div>
       </div>
       <p class="fr-hint">${
         open
-          ? `Les jeunes sont moins forts que tes titulaires, mais progressent vite jusqu'à 24 ans : potentiel A+ = +5 par saison, C = +2. Effectif : ${g.state.roster.length}/${MAX_ROSTER}. Sans choix de ta part, le meilleur jeune est pris pour toi.`
-          : 'La draft est terminée : la nouvelle saison commence bientôt.'
+          ? `Les jeunes sont moins forts que tes titulaires, mais progressent vite jusqu'à 24 ans : potentiel A+ = +5 par saison, C = +2. Effectif : ${g.state.roster.length}/${MAX_ROSTER}. ${g.learned().draft ? 'Sans choix de ta part, le meilleur jeune est pris pour toi.' : 'Prends ton temps : la saison attend ton choix.'}`
+          : g.offseasonStep() === 'launch' ? 'La draft est terminée : lance la nouvelle saison quand tu es prêt.' : 'La draft est terminée : la nouvelle saison commence bientôt.'
       }</p>
       <div class="draft ${open ? '' : 'done'}">
         <section class="box draft-order"><h3>Ordre des choix</h3><ol>${rows}</ol>${clock === 0 ? '<button class="pill small" data-act="draft-pass">Passer mon tour</button>' : ''}</section>

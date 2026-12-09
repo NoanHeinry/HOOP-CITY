@@ -250,7 +250,7 @@ export function renderSeasonReport(game: Game, s: Season): string {
     s.phase === 'terminée'
       ? s.champion === ME
         ? `Les ${esc(currentIdentity().nick)} remportent la ${LEAGUES[s.tier]} et montent de ligue.`
-        : `Champion : ${esc(s.clubs[s.champion ?? 0].name)}. Nouvelle saison dans quelques secondes.`
+        : `Champion : ${esc(s.clubs[s.champion ?? 0].name)}. ${game.guidedOffseason() ? 'Prépare la suivante : contrats, draft, puis lance-la.' : 'Nouvelle saison dans quelques secondes.'}`
       : s.phase === 'playoffs'
         ? s.bracket?.seeds.includes(ME)
           ? 'Matchs secs : chaque défaite élimine.'

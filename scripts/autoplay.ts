@@ -391,6 +391,8 @@ export function simulate(hours = 100, dt = 1, decideEvery = 10, trace?: (t: numb
   let balls = 0;
   let ballSeen = false;
   if (seed !== undefined) g.state.rng = seed;
+  // Le bot connaît déjà l'intersaison : comptes à rebours dès la première (comme avant le guidage).
+  g.state.learned = { contracts: true, draft: true, offseason: true };
   const milestones: Milestone[] = [];
   const seen = new Set<string>();
   const mark = (t: number, label: string) => {
