@@ -152,12 +152,10 @@ describe('équilibrage J4', () => {
     expect(g.teamFounded()).toBe(true);
     expect(g.state.roster.length).toBe(6);
   });
-  it('un titre dans la plus haute ligue relève le niveau max', () => {
+  it('chaque ligue ouvre une étoile de plus ; la plus haute ouvre ★4 et au-delà', () => {
     const g = new Game();
-    g.state.tier = 4;
-    const before = g.maxLevel();
-    g.state.topTitles = 1;
-    expect(g.maxLevel()).toBe(before + 5);
+    expect(g.maxLevel(0)).toBe(24);
+    expect(g.maxLevel(4)).toBeGreaterThan(100);
   });
 });
 

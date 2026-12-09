@@ -1,6 +1,6 @@
-import { BALANCE } from '../data/buildings';
+import { BALANCE, evolutionName, getBuilding, STAR_BUILDINGS } from '../data/buildings';
 import { currentIdentity, teamName } from '../core/identity';
-import { MAX_ROSTER, TEAM_UNLOCK_FANS, type Game } from '../core/game';
+import { albumBonus, MAX_ROSTER, TEAM_UNLOCK_FANS, type Game } from '../core/game';
 import { ACHIEVEMENT_BONUS, ACHIEVEMENTS, GROUP_NAMES, type AchievementGroup } from '../core/achievements';
 import { overall, POSITION_NAMES, POSITIONS, STAT_KEYS, teamProfile, TRAININGS_PER_SEASON, type Player, type StatKey } from '../core/players';
 import { UPGRADES } from '../core/prestige';
@@ -575,7 +575,27 @@ export class FranchisePanel {
       </div>
       <h3 class="sec">Bonus permanents</h3>
       <div class="upgrades">${ups}</div>
+      ${this.renderAlbum()}
       ${this.renderAchievements()}`;
+  }
+
+  /** Album des évolutions : une ligne par bâtiment, une carte par étoile atteinte (gardé après un déménagement). */
+  private renderAlbum(): string {
+    const album = this.game.state.album ?? {};
+    const ids = STAR_BUILDINGS();
+    let cards = 0;
+    const rows = ids.map((id) => {
+      const got = album[id] ?? 0;
+      cards += got;
+      const cells = [1, 2, 3, 4]
+        .map((k) => `<li class="${k <= got ? 'got' : ''}${k === 4 ? ' mon' : ''}"><i>${'★'.repeat(k)}</i><b>${k <= got ? esc(evolutionName(id, k)) : '?'}</b><small>niv. ${BALANCE.starLevels[k - 1]}</small></li>`)
+        .join('');
+      return `<div class="alb-row${got >= 4 ? ' done' : ''}"><h5>${esc(getBuilding(id).name)}${got >= 4 ? ' <span>Plan + 5 %</span>' : ''}</h5><ul>${cells}</ul></div>`;
+    });
+    const cols = [1, 2, 3, 4].filter((k) => ids.every((id) => (album[id] ?? 0) >= k)).length;
+    return `<div class="eyebrow-title" id="album"><span>Album des évolutions</span><small>${cards}/${ids.length * 4} cartes · +${Math.round(albumBonus(album) * 100)} % de production</small></div>
+      <p class="fr-hint">Chaque étoile atteinte ajoute une carte, pour toujours. Tous les bâtiments à la même étoile : +10 % de toute la production (${cols}/4). Un bâtiment à ★★★★ : +5 % pour ce type, et son premier exemplaire arrive à ★ dans les villes suivantes.</p>
+      <div class="album">${rows.join('')}</div>`;
   }
 
   /** Succès : la liste complète, débloqués en couleur, avec leur bonus total. */

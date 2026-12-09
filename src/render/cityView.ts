@@ -3,6 +3,8 @@ import type { Placement } from '../core/grid';
 import { DISTRICTS, type BuildingId, type DistrictId } from '../data/buildings';
 import { CityLife } from './life';
 import { createBridge, createBuilding, createIsland, setTeamLook, TILE, type TeamLook } from './models';
+import { decorate } from './evolution';
+import { starsOf } from '../core/adjacency';
 
 /** Voile rayé posé sur un quartier encore fermé. */
 function lockedTexture(): THREE.CanvasTexture {
@@ -230,12 +232,22 @@ export class CityView {
     const obj = createBuilding(p.buildingId);
     obj.position.copy(this.center(p.x, p.z, p.size));
     obj.rotation.y = (p.rotation * Math.PI) / 2;
+    decorate(obj, p.buildingId, starsOf(p.level), p.size);
     this.root.add(obj);
     this.objects.set(p.id, obj);
     if (animate) {
       obj.scale.setScalar(0.001);
       this.anims.push({ object: obj, from: 0.001, to: 1, start: performance.now(), duration: 450 });
     }
+  }
+
+  /** Met à jour les évolutions visibles (fanions, étage, lumières, trophée) d'après les étoiles. */
+  setStars(p: Placement): void {
+    const obj = this.objects.get(p.id);
+    if (!obj) return;
+    this.onChange(true);
+    decorate(obj, p.buildingId, starsOf(p.level), p.size);
+    this.anims.push({ object: obj, from: 0.6, to: 1, start: performance.now(), duration: 650 });
   }
 
   /** Petit rebond quand un bâtiment gagne un niveau. */

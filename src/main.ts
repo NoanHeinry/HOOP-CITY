@@ -15,6 +15,7 @@ import { Game } from './core/game';
 import { BUILDINGS, districtAt, getBuilding, getDistrict, type DistrictId } from './data/buildings';
 import { CityView } from './render/cityView';
 import { World, type Quality } from './render/scene';
+import { setEvolutionColors } from './render/evolution';
 import { renderThumbnails } from './render/thumbnails';
 import { clearLocal, exportSave, importSave, loadLocal, saveLocal } from './save/save';
 import { BuildingCard } from './ui/buildingCard';
@@ -97,6 +98,8 @@ function save(): void {
 function applyLook(id: TeamIdentity, done?: () => void): void {
   useIdentity(id);
   city.setTeamLook({ primary: id.primary, secondary: id.secondary, accent: id.accent, abbr: id.abbr, showAbbr: id.showAbbr, logoSvg: logoSvg(id, 256, { text: false }) }, done);
+  // Fanions, panneaux et projecteurs des bâtiments étoilés.
+  setEvolutionColors(id.primary, id.secondary);
   const root = document.documentElement.style;
   root.setProperty('--team', id.primary);
   root.setProperty('--team-2', id.secondary);
@@ -233,11 +236,11 @@ const tutorial = new Tutorial(app, !loaded || loaded.state.placements.length ===
 const matchCard = new MatchCard(app, (detail) => franchise.openMatch(detail));
 
 const buildingCard = new BuildingCard(app, {
-  onLevel: (id) => {
+  onLevel: (id, target) => {
     const p = game.state.placements.find((x) => x.id === id);
     const cost = game.levelUpCost(id);
     if (!p || cost === null) return;
-    if (!game.levelUp(id)) {
+    if (!game.levelUpTo(id, target)) {
       toolbar.toast(`Il manque ${formatNumber(cost - game.state.dollars)} $`, 'bad');
       sound.play('error');
       return;
@@ -299,6 +302,35 @@ const districtTags = new DistrictTags(app, game, (id) => city.districtCenter(id)
   save();
 });
 
+// ---------- Ballon d'or ----------
+const goldenBall = document.createElement('button');
+goldenBall.className = 'golden-ball';
+goldenBall.hidden = true;
+goldenBall.setAttribute('aria-label', "Ballon d'or : clique pour le ramasser");
+goldenBall.title = "Ballon d'or !";
+app.appendChild(goldenBall);
+goldenBall.addEventListener('pointerdown', (e) => e.stopPropagation());
+goldenBall.addEventListener('click', () => {
+  const r = game.collectBall();
+  goldenBall.hidden = true;
+  if (!r) return;
+  sound.play('achievement');
+  if (r.kind === 'dollars') toolbar.toast(`Ballon d'or : +${formatNumber(r.amount)} $`, 'good');
+  else if (r.kind === 'fans') toolbar.toast(`Ballon d'or : +${formatNumber(r.amount)} fans`, 'good');
+  else toolbar.toast(`Ballon d'or : folie des fans, production ×2 pendant ${r.seconds} s !`, 'good');
+  toolbar.refresh(game);
+  save();
+});
+
+/** Place le ballon d'or au-dessus de sa case (ou le cache). */
+function placeBall(): void {
+  const b = game.state.ball;
+  goldenBall.hidden = !b;
+  if (!b) return;
+  const v = city.center(b.x, b.z, 1).setY(2.2).project(world.camera);
+  goldenBall.style.transform = `translate(${Math.round(((v.x + 1) / 2) * app.clientWidth)}px, ${Math.round(((1 - v.y) / 2) * app.clientHeight)}px)`;
+}
+
 /** Affiche les événements du jeu (matchs, objectifs…) sous forme de messages. */
 function showEvents(): void {
   const events = game.events.splice(0);
@@ -319,6 +351,12 @@ function showEvents(): void {
       sound.play(r.won ? 'win' : 'loss');
     } else if (e.kind === 'achievement') {
       toolbar.achievement(e.name, e.text, `+${Math.round(ACHIEVEMENT_BONUS * 100)} % de production`);
+      sound.play('achievement');
+    } else if (e.kind === 'star') {
+      const p = game.state.placements.find((x) => x.id === e.placementId);
+      if (p) city.setStars(p);
+      const extra = e.fans ? ` et ${formatNumber(e.fans)} fans` : '';
+      toolbar.achievement(`${'★'.repeat(e.stars)} ${e.name}`, `${getBuilding(e.buildingId).name} évolue${e.firstTime ? ' : nouvelle carte dans l’album' : ''}`, `Prime d'inauguration : +${formatNumber(e.dollars)} $${extra}`, 'Nouvelle étoile');
       sound.play('achievement');
     } else if (e.kind === 'objective') {
       toolbar.toast(`Objectif atteint : ${e.text}${e.reward ? ` · +${formatNumber(e.reward)} $` : ''}`, 'good');
@@ -685,6 +723,7 @@ function loop(now: number): void {
   world.render(now);
   districtTags.place(world.camera, app.clientWidth, app.clientHeight);
   placeBuildingCard();
+  placeBall();
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);

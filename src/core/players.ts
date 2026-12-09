@@ -124,9 +124,10 @@ export function teamRating(roster: Player[], bonus = 0, lineup: number[] = []): 
 }
 
 /** Entraînement : +1 à deux caractéristiques, en priorité la plus faible. */
-export function train(p: Player, rnd: () => number): void {
+export function train(p: Player, rnd: () => number, points = 2): void {
   const weakest = STAT_KEYS.reduce((a, b) => (p.stats[a] <= p.stats[b] ? a : b));
   p.stats[weakest] = clamp(p.stats[weakest] + 1);
+  if (points < 2) return;
   const other = pick(rnd, STAT_KEYS);
   p.stats[other] = clamp(p.stats[other] + 1);
 }
