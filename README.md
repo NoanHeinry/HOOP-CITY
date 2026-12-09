@@ -9,6 +9,8 @@ npm install
 npm run dev      # serveur de développement
 npm test         # tests Vitest du noyau
 npm run build    # version de production dans dist/
+npm run package  # zip pour itch.io dans release/ (voir docs/itch-page.md)
+npm run simulate # joueur automatique sur 100 h, rapport dans docs/simulation-100h.md
 ```
 
 ## Organisation
@@ -17,8 +19,10 @@ npm run build    # version de production dans dist/
 - `src/data/` : données d'équilibrage (`buildings.json`)
 - `src/save/` : sauvegarde versionnée, export et import
 - `src/render/` : rendu Three.js (scène, lumières, bâtiments, textures)
+- `src/audio/` : sons et musique générés avec Web Audio (aucun fichier)
 - `src/ui/` : interface HTML par-dessus la scène
 - `tests/` : tests du noyau
+- `scripts/` : joueur automatique (équilibrage) et création du zip itch.io
 
 ## Avancement
 
@@ -27,6 +31,7 @@ npm run build    # version de production dans dist/
 - [x] J2 : équipe, matchs, saison, gains hors ligne, prestige, objectifs
 - [x] J3 : ville visuelle (quartiers du Port et du Campus, bonus de voisinage, cycle jour/nuit, foule, bateaux et voitures)
 - [x] Matchs et saisons détaillés (inspirés de l'appli Parquet) : moteur action par action, box score, scénario, carte des tirs, statistiques de toute la ligue, course aux playoffs, tableau des playoffs, trophées individuels, palmarès et records
+- [x] J4 (alpha) : draft annuelle, niveaux de bâtiments plafonnés par la ligue, entraînement limité par saison, économie réglée sur 100 h simulées, tutoriel, 24 succès, sons et musique, bouton « Donner mon avis », paquet itch.io
 
 Mode debug : ajouter `#debug` à l'adresse, ou Maj + D.
 

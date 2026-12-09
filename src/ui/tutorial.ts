@@ -18,6 +18,8 @@ interface Step {
   done: (c: TutorialContext) => boolean;
   /** Bouton pour passer à la suite quand l'étape n'attend pas d'action. */
   button?: string;
+  /** L'étape parle de l'écran Franchise : sinon la bulle se cache tant qu'il est ouvert. */
+  franchise?: boolean;
 }
 
 /** Montre le bouton Construire tant que le catalogue est fermé, sinon la carte du bâtiment. */
@@ -61,6 +63,7 @@ const STEPS: Step[] = [
     target: () => '.fr-tabs',
     done: () => false,
     button: "C'est parti",
+    franchise: true,
   },
 ];
 
@@ -140,6 +143,10 @@ export class Tutorial {
     while (this.active && STEPS[this.step].done(c)) this.advance();
     if (!this.active) return;
     const s = STEPS[this.step];
+    if (c.franchiseOpen && !s.franchise) {
+      this.hide();
+      return;
+    }
     const html = `<div class="tuto-head"><small>Coach · ${this.step + 1}/${STEPS.length}</small><button data-t="skip">Passer le tutoriel</button></div>
       <p>${s.text(c)}</p>${s.button ? `<button class="cta small" data-t="next">${s.button}</button>` : ''}<i class="tuto-arrow"></i>`;
     if (html !== this.lastHtml) {

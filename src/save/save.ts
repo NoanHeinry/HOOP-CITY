@@ -55,6 +55,7 @@ export function deserialize(text: string): GameState {
     stats: { ...base.stats, ...s.stats },
     history: Array.isArray(s.history) ? s.history : [],
     records: s.records && typeof s.records === 'object' ? s.records : {},
+    playTime: num(s.playTime, 0),
     achievements: Array.isArray(s.achievements) ? s.achievements.filter((x: unknown) => typeof x === 'string') : [],
   };
 }

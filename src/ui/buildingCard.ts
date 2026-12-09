@@ -129,8 +129,17 @@ export class BuildingCard {
       ${actions}`;
   }
 
-  /** Suit le bâtiment à l'écran (coordonnées déjà projetées en pixels). */
-  place(x: number, y: number): void {
-    this.el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -100%)`;
+  /**
+   * Suit le bâtiment à l'écran : au-dessus de lui (`top`), ou en dessous (`bottom`) s'il est trop haut,
+   * sans jamais sortir de la fenêtre.
+   */
+  place(x: number, top: number, bottom: number, width: number, height: number): void {
+    const w = this.el.offsetWidth;
+    const h = this.el.offsetHeight;
+    const left = Math.max(8, Math.min(width - w - 8, x - w / 2));
+    let y = top - h;
+    if (y < 64) y = bottom;
+    y = Math.max(64, Math.min(height - h - 8, y));
+    this.el.style.transform = `translate(${Math.round(left)}px, ${Math.round(y)}px)`;
   }
 }

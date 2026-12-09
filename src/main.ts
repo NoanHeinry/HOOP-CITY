@@ -19,6 +19,7 @@ import { FranchisePanel } from './ui/franchise';
 import { MatchCard } from './ui/matchCard';
 import { Toolbar, type Tool } from './ui/toolbar';
 import { Tutorial } from './ui/tutorial';
+import { FeedbackDialog } from './ui/feedback';
 import { formatNumber } from './utils/format';
 
 const TICK = 0.1; // le noyau avance par pas fixes de 100 ms
@@ -85,6 +86,7 @@ function save(): void {
 
 function startGame(next: Game): void {
   game = next;
+  feedback.setGame(game);
   districtTags.setGame(game);
   franchise.setGame(game);
   showCity();
@@ -145,6 +147,7 @@ const toolbar = new Toolbar(app, {
   },
   onFranchise: () => franchise.toggle(),
   onTutorial: () => tutorial.restart(),
+  onFeedback: () => feedback.open(),
   sfx: sound.sfxOn,
   onSfx: (on) => sound.setSfx(on),
   music: sound.musicOn,
@@ -172,6 +175,7 @@ const franchise = new FranchisePanel(
   (text, kind) => toolbar.toast(text, kind),
 );
 
+const feedback = new FeedbackDialog(app, game, (text, kind) => toolbar.toast(text, kind));
 const tutorial = new Tutorial(app, !loaded || loaded.state.placements.length === 0);
 
 const matchCard = new MatchCard(app, (detail) => franchise.openMatch(detail));
@@ -224,8 +228,11 @@ function closeBuilding(): void {
 function placeBuildingCard(): void {
   const p = buildingCard.placement;
   if (!p) return;
-  const v = city.center(p.x, p.z, p.size).setY(1.2 + p.size * 0.6).project(world.camera);
-  buildingCard.place(((v.x + 1) / 2) * app.clientWidth, ((1 - v.y) / 2) * app.clientHeight - 12);
+  const w = app.clientWidth;
+  const h = app.clientHeight;
+  const top = city.center(p.x, p.z, p.size).setY(1.2 + p.size * 0.6).project(world.camera);
+  const foot = city.center(p.x, p.z, p.size).setY(0).project(world.camera);
+  buildingCard.place(((top.x + 1) / 2) * w, ((1 - top.y) / 2) * h - 12, ((1 - foot.y) / 2) * h + 28, w, h);
 }
 
 const districtTags = new DistrictTags(app, game, (id) => city.districtCenter(id), (id) => {

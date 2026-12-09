@@ -2,6 +2,7 @@ import { BUILDINGS, type BuildingDef, type BuildingId } from '../data/buildings'
 import type { Game } from '../core/game';
 import type { LightPreset, Quality } from '../render/scene';
 import { formatNumber } from '../utils/format';
+import { VERSION } from '../config';
 import { buildingIcon, ICON } from './icons';
 import { avatar } from './avatar';
 
@@ -23,6 +24,7 @@ export interface ToolbarCallbacks {
   onReset: () => void;
   onFranchise: () => void;
   onTutorial: () => void;
+  onFeedback: () => void;
 }
 
 type Category = 'revenus' | 'fans' | 'bonus' | 'deco';
@@ -85,6 +87,7 @@ export class Toolbar {
          </div>
          <div class="hud-right">
            <button class="pill dark" data-act="franchise" title="Équipe, saison, recrutement, héritage">${ICON.trophy(16)}<span class="faces" id="faces"></span><span id="teamLine">Franchise</span></button>
+           <button class="round" data-act="feedback" title="Donner mon avis sur l'alpha" aria-label="Donner mon avis">${ICON.feedback(18)}</button>
            <button class="round" data-act="menu" title="Réglages" aria-label="Réglages">${ICON.settings(18)}</button>
          </div>
        </header>
@@ -126,9 +129,11 @@ export class Toolbar {
          <section><h5>Partie</h5>
            <button class="row" data-act="export">${ICON.download(15)}Exporter la sauvegarde</button>
            <button class="row" data-act="import">${ICON.upload(15)}Importer une sauvegarde</button>
+           <button class="row" data-act="feedback-menu">${ICON.feedback(15)}Donner mon avis</button>
            <button class="row" data-act="tutorial">${ICON.target(15)}Revoir le tutoriel</button>
            <button class="row danger" data-act="reset">${ICON.reset(15)}Nouvelle partie</button>
            <small id="saved"></small>
+           <small class="version">Hoop City · version ${VERSION}</small>
          </section>
          <section><h5>Commandes</h5>
            <dl><dt>B</dt><dd>catalogue</dd><dt>Clic</dt><dd>construire</dd><dt>Glisser</dt><dd>déplacer la vue</dd><dt>Clic droit</dt><dd>tourner la vue</dd><dt>Molette</dt><dd>zoom</dd><dt>R</dt><dd>pivoter le bâtiment</dd><dt>Échap</dt><dd>annuler</dd></dl>
@@ -209,6 +214,11 @@ export class Toolbar {
     on('export', () => this.openExport());
     on('import', () => this.openImport());
     on('reset', () => this.openReset());
+    on('feedback', () => cb.onFeedback());
+    on('feedback-menu', () => {
+      this.toggleMenu(false);
+      cb.onFeedback();
+    });
     on('tutorial', () => {
       this.toggleMenu();
       cb.onTutorial();

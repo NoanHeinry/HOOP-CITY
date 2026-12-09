@@ -810,3 +810,15 @@ h3.sec { margin: 4px 0 0; }
 .ach-pop small { display: block; font-family: var(--display); font-weight: 800; font-size: 12px; letter-spacing: 1.4px; text-transform: uppercase; color: var(--g1); }
 .ach-pop b { display: block; font-family: var(--display); font-weight: 800; font-size: 20px; line-height: 1.05; text-transform: uppercase; }
 .ach-pop span { display: block; font-size: 11.5px; color: rgba(255, 255, 255, 0.7); }
+
+/* ---------- Avis (alpha) ---------- */
+.feedback form { display: grid; gap: 10px; }
+.feedback label { display: grid; gap: 4px; font-size: 12px; font-weight: 700; color: var(--ink-2); }
+.feedback label.check { display: flex; align-items: center; gap: 8px; font-weight: 500; color: var(--muted); }
+.feedback textarea { font: 13px/1.45 "Inter", system-ui, sans-serif; }
+.feedback .stars { display: flex; gap: 4px; }
+.feedback .stars button { font-size: 30px; line-height: 1; color: #d5dce2; transition: color 0.12s, transform 0.12s; }
+.feedback .stars button.on { color: #ffb238; }
+.feedback .stars button:hover { transform: scale(1.12); }
+.fb-hint { font-size: 11.5px; color: var(--muted); }
+.menu .version { display: block; margin-top: 6px; font-size: 10.5px; color: var(--muted); letter-spacing: 0.3px; }

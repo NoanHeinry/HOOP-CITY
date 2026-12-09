@@ -50,6 +50,8 @@ export interface GameState {
   trophies: number;
   /** Succès débloqués (ids), gardés après un déménagement. */
   achievements: string[];
+  /** Temps de jeu actif total (s), gardé après un déménagement. */
+  playTime: number;
   upgrades: Upgrades;
   relocations: number;
   objective: number;
@@ -171,7 +173,7 @@ export function ratesOf(state: GameState): Rates {
   return { dollarsPerSec: dollarsPerSec * multiplier, fansPerSec: city.fansPerSec * multiplier, multiplier };
 }
 
-export function newGameState(keep?: Pick<GameState, 'trophies' | 'upgrades' | 'relocations' | 'rng' | 'objective'> & Partial<Pick<GameState, 'history' | 'records' | 'achievements'>>): GameState {
+export function newGameState(keep?: Pick<GameState, 'trophies' | 'upgrades' | 'relocations' | 'rng' | 'objective'> & Partial<Pick<GameState, 'history' | 'records' | 'achievements' | 'playTime'>>): GameState {
   const upgrades = keep?.upgrades ?? emptyUpgrades();
   return {
     dollars: BALANCE.startDollars + 500 * upgrades.capital,
@@ -194,6 +196,7 @@ export function newGameState(keep?: Pick<GameState, 'trophies' | 'upgrades' | 'r
     winStreak: 0,
     trophies: keep?.trophies ?? 0,
     achievements: keep?.achievements ?? [],
+    playTime: keep?.playTime ?? 0,
     upgrades,
     relocations: keep?.relocations ?? 0,
     objective: keep?.objective ?? 0,
@@ -425,6 +428,7 @@ export class Game {
 
   /** Fait avancer le temps de `dt` secondes. */
   tick(dt: number): void {
+    this.state.playTime = (this.state.playTime ?? 0) + dt;
     const r = ratesOf(this.state);
     this.gain(r.dollarsPerSec * dt, r.fansPerSec * dt);
     // La hype retombe doucement (-1 % de bonus toutes les 6 s).
@@ -817,7 +821,7 @@ export class Game {
     if (gained < 1) return 0;
     const old = this.state;
     const best = [...old.roster].sort((a, b) => overall(b) - overall(a))[0];
-    this.state = newGameState({ trophies: old.trophies + gained, upgrades: old.upgrades, relocations: old.relocations + 1, rng: old.rng, objective: old.objective, history: old.history, records: old.records, achievements: old.achievements });
+    this.state = newGameState({ trophies: old.trophies + gained, upgrades: old.upgrades, relocations: old.relocations + 1, rng: old.rng, objective: old.objective, history: old.history, records: old.records, achievements: old.achievements, playTime: old.playTime });
     this.state.nextPlayerId = old.nextPlayerId;
     if (old.upgrades.legacy > 0 && best) this.state.roster = [best];
     for (const p of [...this.grid.all()]) this.grid.remove(p.id);
