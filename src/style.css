@@ -975,3 +975,9 @@ h3.sec { margin: 4px 0 0; }
 @media (max-width: 1280px) { .fr-tabs button { padding: 0 10px; font-size: 17px; } .fr-tabs button.on::after { left: 10px; right: 10px; } .fr-team h2 { font-size: 26px; } }
 @media (max-width: 760px) { .pc-deal { flex-wrap: wrap; } }
 .ct-promo { margin: 0; padding: 10px 14px; background: #e3fbef; color: #0a6b4a; font-size: 12.5px; line-height: 1.45; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%); }
+
+/* ---------- Salles spécialisées et boutiques de marques ---------- */
+.bbody p.fx { min-height: 0; display: flex; gap: 8px; align-items: baseline; padding: 7px 10px; background: #fff; border-left: 3px solid var(--g2); font-size: 12.5px; line-height: 1.35; color: var(--ink); }
+.bbody p.fx b { flex: none; font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: #11a86a; }
+.bbody p.fx.brand { border-left-color: #e2b04a; }
+.bbody p.fx.brand b { color: #b9862a; }

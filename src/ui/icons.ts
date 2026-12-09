@@ -1,6 +1,6 @@
 import {
   Basketball, Beer, Coins, createElement, Download, Dumbbell, Flame, Hammer, Keyboard, Landmark, Lock, MessageSquareHeart, Moon, Popcorn, RadioTower,
-  RotateCcw, RotateCw, Settings, Sparkles, SunMoon, Shirt, Sun, Sunset, Target, Trash2, TreePine, Trophy, Upload, Users, Warehouse, X, type IconNode,
+  RotateCcw, RotateCw, Settings, Footprints, Video, Waves, GraduationCap, Volleyball, Store, Crosshair, Sparkles, SunMoon, Shirt, Sun, Sunset, Target, Trash2, TreePine, Trophy, Upload, Users, Warehouse, X, type IconNode,
 } from 'lucide';
 import type { BuildingId } from '../data/buildings';
 
@@ -47,6 +47,15 @@ const BUILDING_ICONS: Record<BuildingId, IconNode> = {
   training: Dumbbell,
   arena: Landmark,
   tree: TreePine,
+  shooting: Crosshair,
+  weights: Dumbbell,
+  video: Video,
+  recovery: Waves,
+  academy: GraduationCap,
+  balls: Volleyball,
+  street: Store,
+  sneakers: Footprints,
+  retro: Shirt,
 };
 
 export const buildingIcon = (id: BuildingId, size = 26) => svg(BUILDING_ICONS[id], size);
