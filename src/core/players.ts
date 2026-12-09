@@ -124,17 +124,29 @@ export function teamRating(roster: Player[], bonus = 0, lineup: number[] = []): 
 }
 
 /** Entraînement : +1 à deux caractéristiques, en priorité la plus faible. */
-export function train(p: Player, rnd: () => number): void {
+/**
+ * Une séance d'entraînement. Sans salle spécialisée (séance générale) : +1 au point faible et +1 au hasard.
+ * Une séance ciblée donne ses points fixes (`gains`), par exemple +2 Tir à la Salle de shoot.
+ */
+export function train(p: Player, rnd: () => number, gains: Partial<Record<StatKey, number>> = {}): void {
+  const focused = Object.entries(gains) as [StatKey, number][];
+  if (focused.length) {
+    for (const [k, v] of focused) p.stats[k] = clamp(p.stats[k] + v);
+    return;
+  }
   const weakest = STAT_KEYS.reduce((a, b) => (p.stats[a] <= p.stats[b] ? a : b));
   p.stats[weakest] = clamp(p.stats[weakest] + 1);
   const other = pick(rnd, STAT_KEYS);
   p.stats[other] = clamp(p.stats[other] + 1);
 }
 
-/** Vieillissement en fin de saison : les jeunes progressent, les plus de 31 ans déclinent. */
-export function age(p: Player, rnd: () => number): void {
+/**
+ * Vieillissement en fin de saison : les jeunes progressent, les plus de 31 ans déclinent.
+ * Centre de récupération : les vétérans déclinent deux fois moins. Centre de formation : +1 de progression avant 24 ans.
+ */
+export function age(p: Player, rnd: () => number, care: { recovery?: boolean; academy?: boolean } = {}): void {
   p.age += 1;
-  const delta = p.age <= 24 ? (p.growth ?? 2) : p.age <= 30 ? 0 : -2;
+  const delta = p.age <= 24 ? (p.growth ?? 2) + (care.academy ? 1 : 0) : p.age <= 30 ? 0 : care.recovery ? -1 : -2;
   if (delta === 0) return;
   for (const k of STAT_KEYS) if (rnd() < 0.6) p.stats[k] = clamp(p.stats[k] + delta);
 }

@@ -51,6 +51,10 @@ export interface Lineup {
   rating: number;
   /** Réglages tactiques : changent le rythme, la part de tirs à 3 points et les pertes de balle. */
   tactic?: Tactic;
+  /** Avantage du terrain en plus (ou en moins) de celui de base, quand cette équipe reçoit (Arena, équipementier). */
+  homeBonus?: number;
+  /** Bonus quand la tactique contre bien l'adversaire (Salle vidéo). */
+  tacticBonus?: number;
 }
 
 /** Durée moyenne d'une possession selon le rythme choisi. */

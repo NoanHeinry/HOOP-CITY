@@ -1,5 +1,9 @@
 import { BALANCE, DISTRICTS, districtAt, getBuilding, getDistrict, type BuildingId, type DistrictId } from '../data/buildings';
-import { cityOutput, neighborBonus, outputOf, touches, type NeighborBonus } from './adjacency';
+import { brandBonus, cityOutput, matchNightBoost, neighborBonus, outputOf, touches, type CityContext, type NeighborBonus } from './adjacency';
+import {
+  ARENA_HOME_EDGE, BASE_HOME_EDGE, isSession, RECOVERY_EXTRA_SESSIONS, sessionDef, SESSIONS, SPONSOR_HOME_EDGE, SPONSOR_TRAINING_DISCOUNT, SPONSOR_WIN_DOLLARS,
+  SPONSOR_WIN_FANS, VIDEO_TACTIC_BONUS, type BrandId, type Session,
+} from './facilities';
 import { formatNumber } from '../utils/format';
 import { ACHIEVEMENT_BONUS, ACHIEVEMENTS } from './achievements';
 import { createRandom } from '../utils/random';
@@ -43,6 +47,11 @@ export interface GameState {
   freeAgents: Player[];
   /** Réglages tactiques de ton équipe. */
   tactic: Tactic;
+  /** Marque équipementier de l'équipe (null = aucune) et saison où elle a été choisie. */
+  sponsor: BrandId | null;
+  sponsorSeason: number;
+  /** Secondes de « soir de match » qui restent (après une victoire à domicile). */
+  matchNight: number;
   season: Season | null;
   /** Draft de fin de saison (gardée après coup pour voir les résultats). */
   draft: Draft | null;
@@ -178,8 +187,13 @@ export function multiplierOf(state: GameState): number {
  * Production par seconde : bâtiments (avec bonus de voisinage et de quartier)
  * + billetterie (chaque fan rapporte un peu d'argent), le tout × multiplicateur global.
  */
+/** Ce que l'équipe change à la production de la ville : soir de match, équipementier, titres. */
+export function cityContext(state: GameState): CityContext {
+  return { matchNight: (state.matchNight ?? 0) > 0, sponsor: state.sponsor ?? null, titles: state.stats.titles };
+}
+
 export function ratesOf(state: GameState): Rates {
-  const city = cityOutput(state.placements);
+  const city = cityOutput(state.placements, cityContext(state));
   const dollarsPerSec = state.fans * BALANCE.dollarsPerFan + city.dollarsPerSec;
   const multiplier = multiplierOf(state);
   const gross = dollarsPerSec * multiplier;
@@ -204,6 +218,9 @@ export function newGameState(keep?: Pick<GameState, 'trophies' | 'upgrades' | 'r
     lineup: [],
     freeAgents: [],
     tactic: { ...DEFAULT_TACTIC },
+    sponsor: null,
+    sponsorSeason: 0,
+    matchNight: 0,
     season: null,
     draft: null,
     tier: 0,
@@ -361,7 +378,7 @@ export class Game {
 
   /** Production actuelle d'un bâtiment posé (voisinage, quartier, niveau et multiplicateur global compris). */
   outputOf(p: Placement, level = p.level ?? 1): { dollarsPerSec: number; fansPerSec: number } {
-    const o = outputOf({ ...p, level }, this.state.placements);
+    const o = outputOf({ ...p, level }, this.state.placements, cityContext(this.state));
     const m = multiplierOf(this.state);
     return { dollarsPerSec: o.dollarsPerSec * m, fansPerSec: o.fansPerSec * m };
   }
@@ -385,6 +402,12 @@ export class Game {
   isBuildable(x: number, z: number): boolean {
     const d = districtAt(x, z);
     return !!d && this.state.districts.includes(d.id);
+  }
+
+  /** Bonus propre à la marque d'une boutique posée (Campus, titres, équipementier), et l'effet du soir de match. */
+  brandBonusOf(p: Placement): { bonus: number; night: number } {
+    const ctx = cityContext(this.state);
+    return { bonus: brandBonus(p.buildingId, districtAt(p.x, p.z)?.id, ctx), night: matchNightBoost(p.buildingId, ctx) };
   }
 
   /** Bonus de voisinage actuel d'un bâtiment posé. */
@@ -450,6 +473,10 @@ export class Game {
     this.state.playTime = (this.state.playTime ?? 0) + dt;
     const r = ratesOf(this.state);
     this.gain(r.dollarsPerSec * dt, r.fansPerSec * dt);
+    if (this.state.matchNight > 0) {
+      this.state.matchNight = Math.max(0, this.state.matchNight - dt);
+      if (this.state.matchNight === 0) this.changed();
+    }
     // La hype retombe doucement (-1 % de bonus toutes les 6 s).
     if (this.state.hype > 0) this.state.hype = Math.max(0, this.state.hype - dt / 600);
     if (!this.teamFounded() && this.state.fans >= TEAM_UNLOCK_FANS) this.foundTeam();
@@ -494,7 +521,7 @@ export class Game {
   applyOffline(seconds: number): { seconds: number; dollars: number; fans: number } {
     const cap = (OFFLINE_BASE_HOURS + 4 * this.state.upgrades.night) * 3600;
     const s = Math.max(0, Math.min(seconds, cap));
-    const r = ratesOf({ ...this.state, hype: 0 });
+    const r = ratesOf({ ...this.state, hype: 0, matchNight: 0 });
     const dollars = r.dollarsPerSec * s;
     const fans = r.fansPerSec * s;
     this.gain(dollars, fans);
@@ -546,26 +573,76 @@ export class Game {
   }
 
   trainCost(p: Player): number {
-    const discount = Math.max(0.4, 1 - 0.15 * this.trainingCenters());
+    const discount = Math.max(0.4, 1 - 0.15 * this.trainingCenters()) * (this.sponsorOf() === 'balls' ? SPONSOR_TRAINING_DISCOUNT : 1);
     // Plus cher en montant de ligue : l'argent y rentre aussi plus vite.
     return Math.ceil(15 * Math.pow(1.12, overall(p) - 30) * Math.pow(2, this.state.tier) * discount);
   }
 
-  /** Séances d'entraînement qui restent à ce joueur cette saison. */
-  trainingsLeft(p: Player): number {
-    return Math.max(0, TRAININGS_PER_SEASON - (p.trained ?? 0));
+  /** Séances par joueur et par saison : une de plus avec un Centre de récupération. */
+  trainingsPerSeason(): number {
+    return TRAININGS_PER_SEASON + (this.has('recovery') ? RECOVERY_EXTRA_SESSIONS : 0);
   }
 
-  train(playerId: number): boolean {
+  /** Séances d'entraînement qui restent à ce joueur cette saison. */
+  trainingsLeft(p: Player): number {
+    return Math.max(0, this.trainingsPerSeason() - (p.trained ?? 0));
+  }
+
+  /** Séance débloquée par les salles de la ville (la générale l'est toujours). */
+  sessionOpen(id: Session): boolean {
+    const b = sessionDef(id).building;
+    return b === null || this.has(b);
+  }
+
+  sessions(): { id: Session; open: boolean }[] {
+    return SESSIONS.map((x) => ({ id: x.id, open: this.sessionOpen(x.id) }));
+  }
+
+  train(playerId: number, session: Session = 'generale'): boolean {
     const p = this.state.roster.find((x) => x.id === playerId);
     if (!p || this.trainingsLeft(p) === 0) return false;
+    if (!isSession(session) || !this.sessionOpen(session)) return false;
     const cost = this.trainCost(p);
     if (this.state.dollars < cost) return false;
     this.state.dollars -= cost;
     p.trained = (p.trained ?? 0) + 1;
-    train(p, this.rnd());
+    train(p, this.rnd(), sessionDef(session).gains);
     this.changed();
     return true;
+  }
+
+  // ---------- Ville et équipe ----------
+
+  /** La ville compte au moins un bâtiment de ce type. */
+  has(id: BuildingId): boolean {
+    return this.state.placements.some((p) => p.buildingId === id);
+  }
+
+  /** Équipementier en vigueur : il faut garder au moins une boutique de la marque. */
+  sponsorOf(): BrandId | null {
+    const b = this.state.sponsor;
+    return b && this.has(b) ? b : null;
+  }
+
+  /** On choisit l'équipementier une fois par saison (le premier choix est libre). */
+  canChangeSponsor(): boolean {
+    const n = this.state.season?.number ?? 0;
+    return !this.state.sponsor || this.state.sponsorSeason !== n;
+  }
+
+  setSponsor(brand: BrandId | null): 'ok' | 'shop' | 'season' {
+    if (brand === this.state.sponsor) return 'ok';
+    if (brand && !this.has(brand)) return 'shop';
+    if (!this.canChangeSponsor()) return 'season';
+    this.state.sponsor = brand;
+    this.state.sponsorSeason = this.state.season?.number ?? 0;
+    this.changed();
+    return 'ok';
+  }
+
+  /** Avantage du terrain de ton équipe : +3, +5 avec une Arena, +1 si Semelle d'Or t'équipe. */
+  homeEdge(): number {
+    return (this.has('arena') ? ARENA_HOME_EDGE : BASE_HOME_EDGE) + (this.sponsorOf() === 'sneakers' ? SPONSOR_HOME_EDGE : 0);
   }
 
   signCost(p: Player): number {
@@ -788,14 +865,23 @@ export class Game {
   /** Récompense d'une victoire : grandit avec le niveau de la ligue. */
   matchReward(won: boolean): { fans: number; dollars: number } {
     const m = Math.pow(3, this.state.tier);
-    return won ? { fans: 25 * m, dollars: 60 * m } : { fans: 6 * m, dollars: 10 * m };
+    const sponsor = this.sponsorOf();
+    const fans = sponsor === 'street' ? SPONSOR_WIN_FANS : 1;
+    const dollars = sponsor === 'retro' ? SPONSOR_WIN_DOLLARS : 1;
+    return won ? { fans: 25 * m * fans, dollars: 60 * m * dollars } : { fans: 6 * m, dollars: 10 * m };
   }
 
   /** Tes 5 titulaires puis ton banc, avec la note d'équipe (bonus des bâtiments compris). */
   lineup(): Lineup {
     const five = this.starters();
     const bench = this.state.roster.filter((p) => !five.includes(p)).sort((a, b) => overall(b) - overall(a));
-    return { players: [...five, ...bench], rating: this.rating(), tactic: this.state.tactic };
+    return {
+      players: [...five, ...bench],
+      rating: this.rating(),
+      tactic: this.state.tactic,
+      homeBonus: this.homeEdge() - BASE_HOME_EDGE,
+      tacticBonus: this.has('video') ? VIDEO_TACTIC_BONUS : 0,
+    };
   }
 
   playMatch(): void {
@@ -841,6 +927,7 @@ export class Game {
     const opp = s.clubs[home ? g.away : g.home];
     const reward = this.matchReward(won);
     this.gain(reward.dollars, reward.fans);
+    if (won && home) this.state.matchNight = MATCH_INTERVAL;
     if (won) {
       this.state.stats.wins++;
       this.state.winStreak++;
@@ -903,7 +990,7 @@ export class Game {
   }
 
   private openDraft(s: Season): void {
-    const d = createDraft(s, this.rnd(), () => this.state.nextPlayerId++);
+    const d = createDraft(s, this.rnd(), () => this.state.nextPlayerId++, this.has('academy'));
     runAiPicks(d, this.rnd());
     this.state.draft = d;
     this.events.push({ kind: 'draft', text: `La draft est ouverte : tu as le ${myPickNumber(d)}${myPickNumber(d) === 1 ? 'er' : 'e'} choix. Choisis ton jeune joueur dans Recrutement.` });
@@ -987,8 +1074,9 @@ export class Game {
       }
     }
     const rnd = this.rnd();
+    const care = { recovery: this.has('recovery'), academy: this.has('academy') };
     for (const p of this.state.roster) {
-      age(p, rnd);
+      age(p, rnd, care);
       delete p.trained;
     }
     this.refreshFreeAgents();
