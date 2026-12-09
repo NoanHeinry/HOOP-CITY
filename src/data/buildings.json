@@ -3,15 +3,21 @@
   "refundRate": 0.5,
   "dollarsPerFan": 0.02,
   "startDollars": 80,
+  "mapSize": 22,
   "buildings": [
-    { "id": "snack", "name": "Stand de snacks", "size": 1, "description": "Hot-dogs et boissons pour les fans", "baseCost": 25, "dollarsPerSec": 1, "fansPerSec": 0, "unlockFans": 0 },
-    { "id": "playground", "name": "Playground", "size": 2, "description": "Terrain de quartier : attire des fans", "baseCost": 60, "dollarsPerSec": 0, "fansPerSec": 0.5, "unlockFans": 0 },
-    { "id": "shop", "name": "Boutique de maillots", "size": 1, "description": "Vend les maillots de la franchise", "baseCost": 250, "dollarsPerSec": 5, "fansPerSec": 0, "unlockFans": 50 },
-    { "id": "bar", "name": "Bar sportif", "size": 1, "description": "Les fans y regardent les matchs", "baseCost": 700, "dollarsPerSec": 9, "fansPerSec": 0.5, "unlockFans": 150 },
-    { "id": "gym", "name": "Gymnase", "size": 2, "description": "Salle couverte : beaucoup de fans", "baseCost": 900, "dollarsPerSec": 3, "fansPerSec": 4, "unlockFans": 200 },
-    { "id": "radio", "name": "Radio locale", "size": 1, "description": "Fait parler de l'équipe : +8 % de toute la production", "baseCost": 1500, "dollarsPerSec": 0, "fansPerSec": 0, "unlockFans": 300, "productionBonus": 0.08 },
-    { "id": "training", "name": "Centre d'entraînement", "size": 2, "description": "+1 à la note de l'équipe, entraînement 15 % moins cher", "baseCost": 4000, "dollarsPerSec": 0, "fansPerSec": 1, "unlockFans": 600, "teamRating": 1 },
-    { "id": "arena", "name": "Arena", "size": 3, "description": "La salle de l'équipe", "baseCost": 12000, "dollarsPerSec": 40, "fansPerSec": 30, "unlockFans": 1500 },
-    { "id": "tree", "name": "Arbre", "size": 1, "description": "Décoration", "baseCost": 5, "dollarsPerSec": 0, "fansPerSec": 0, "unlockFans": 0 }
+    {"id": "snack", "name": "Stand de snacks", "size": 1, "description": "Hot-dogs et boissons pour les fans", "baseCost": 25, "dollarsPerSec": 1, "fansPerSec": 0, "unlockFans": 0, "neighbors": {"playground": 0.15, "gym": 0.15, "arena": 0.15}},
+    {"id": "playground", "name": "Playground", "size": 2, "description": "Terrain de quartier : attire des fans", "baseCost": 60, "dollarsPerSec": 0, "fansPerSec": 0.5, "unlockFans": 0, "neighbors": {"tree": 0.1, "snack": 0.1}},
+    {"id": "shop", "name": "Boutique de maillots", "size": 1, "description": "Vend les maillots de la franchise", "baseCost": 250, "dollarsPerSec": 5, "fansPerSec": 0, "unlockFans": 50, "neighbors": {"arena": 0.25, "gym": 0.1}},
+    {"id": "bar", "name": "Bar sportif", "size": 1, "description": "Les fans y regardent les matchs", "baseCost": 700, "dollarsPerSec": 9, "fansPerSec": 0.5, "unlockFans": 150, "neighbors": {"arena": 0.2, "gym": 0.2}},
+    {"id": "gym", "name": "Gymnase", "size": 2, "description": "Salle couverte : beaucoup de fans", "baseCost": 900, "dollarsPerSec": 3, "fansPerSec": 4, "unlockFans": 200, "neighbors": {"training": 0.15, "bar": 0.1}},
+    {"id": "radio", "name": "Radio locale", "size": 1, "description": "Fait parler de l'équipe : +8 % de toute la production", "baseCost": 1500, "dollarsPerSec": 0, "fansPerSec": 0, "unlockFans": 300, "productionBonus": 0.08},
+    {"id": "training", "name": "Centre d'entraînement", "size": 2, "description": "+1 à la note de l'équipe, entraînement 15 % moins cher", "baseCost": 4000, "dollarsPerSec": 0, "fansPerSec": 1, "unlockFans": 600, "teamRating": 1, "neighbors": {"gym": 0.15}},
+    {"id": "arena", "name": "Arena", "size": 3, "description": "La salle de l'équipe", "baseCost": 12000, "dollarsPerSec": 40, "fansPerSec": 30, "unlockFans": 1500, "neighbors": {"bar": 0.1, "shop": 0.1}},
+    {"id": "tree", "name": "Arbre", "size": 1, "description": "Décoration", "baseCost": 5, "dollarsPerSec": 0, "fansPerSec": 0, "unlockFans": 0}
+  ],
+  "districts": [
+    {"id": "centre", "name": "Centre-ville", "x": 0, "z": 0, "size": 10, "cost": 0, "description": "Le quartier de départ"},
+    {"id": "port", "name": "Le Port", "x": 12, "z": 0, "size": 10, "cost": 5000, "wins": 5, "dollarsBonus": 0.15, "description": "Docks et entrepôts : +15 % d'argent pour les bâtiments du port"},
+    {"id": "campus", "name": "Le Campus", "x": 0, "z": 12, "size": 10, "cost": 60000, "tier": 1, "fansBonus": 0.15, "description": "Universités et étudiants : +15 % de fans pour les bâtiments du campus"}
   ]
 }

@@ -50,7 +50,7 @@ export function setCityLights(level: number): void {
   M.screen.emissiveIntensity = 1.2 + 1.5 * level;
 }
 
-function lamp(x: number, z: number): THREE.Group {
+function lamp(x: number, z: number, withLight = true): THREE.Group {
   const g = new THREE.Group();
   g.position.set(x, 0.6, z);
   g.lookAt(0, 0.6, 0);
@@ -60,10 +60,13 @@ function lamp(x: number, z: number): THREE.Group {
   const bulb = mesh(new THREE.SphereGeometry(0.11, 16, 10), M.lampGlass, 0.27, 1.5, 0);
   bulb.castShadow = false;
   g.add(bulb);
-  const light = new THREE.PointLight(0xffb86b, 0, 9, 1.6);
-  light.position.set(0.27, 1.35, 0);
-  lamps.push(light);
-  g.add(light);
+  // Les vraies lumières coûtent cher : seul le centre-ville en a, les autres quartiers ont des ampoules qui brillent.
+  if (withLight) {
+    const light = new THREE.PointLight(0xffb86b, 0, 9, 1.6);
+    light.position.set(0.27, 1.35, 0);
+    lamps.push(light);
+    g.add(light);
+  }
   return g;
 }
 
@@ -304,7 +307,7 @@ export function createBuilding(id: BuildingId): THREE.Group {
 }
 
 /** Socle de la ville : dalle de pavés posée sur un bloc de pierre moussue. */
-export function createIsland(width: number, depth: number): THREE.Group {
+export function createIsland(width: number, depth: number, lights = true): THREE.Group {
   const g = new THREE.Group();
   const w = width * TILE;
   const d = depth * TILE;
@@ -328,7 +331,73 @@ export function createIsland(width: number, depth: number): THREE.Group {
   // Lampadaires sur le pourtour, allumés le soir et la nuit
   const ex = w / 2;
   const ez = d / 2 + 0.15;
-  for (const [x, z] of [[-ex, -ez], [ex, -ez], [-ex, ez], [ex, ez], [0, -ez], [0, ez]]) g.add(lamp(x, z));
-  for (const x of [w / 2 + 0.15, -w / 2 - 0.15]) g.add(lamp(x, 0));
+  for (const [x, z] of [[-ex, -ez], [ex, -ez], [-ex, ez], [ex, ez], [0, -ez], [0, ez]]) g.add(lamp(x, z, lights));
+  for (const x of [w / 2 + 0.15, -w / 2 - 0.15]) g.add(lamp(x, 0, lights));
   return g;
+}
+
+/** Pont en bois entre deux quartiers, dans l'axe X (longueur `length`, largeur `width`). */
+export function createBridge(length: number, width: number): THREE.Group {
+  const g = new THREE.Group();
+  g.add(box(length, 0.22, width, M.wood, 0, -0.24, 0, 0.03));
+  for (const z of [-width / 2 + 0.08, width / 2 - 0.08]) {
+    g.add(box(length, 0.07, 0.07, M.woodDark, 0, 0.5, z, 0.02));
+    for (let i = 0; i <= 4; i++) g.add(cyl(0.05, 0.05, 0.55, M.woodDark, -length / 2 + (i * length) / 4, -0.05, z, 6));
+  }
+  for (const z of [-width / 2 + 0.3, width / 2 - 0.3]) g.add(cyl(0.16, 0.16, 1.4, M.wood, 0, -1.6, z, 8));
+  return g;
+}
+
+/** Petite voiture (pour les ponts), dans l'axe X ; `color` = carrosserie. */
+export function createCar(color: number): THREE.Group {
+  const g = new THREE.Group();
+  const paint = phys({ color, roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.15 });
+  g.add(box(0.9, 0.26, 0.46, paint, 0, 0.1, 0, 0.08));
+  g.add(box(0.48, 0.2, 0.4, M.glass, -0.05, 0.34, 0, 0.06));
+  for (const [x, z] of [[-0.28, -0.22], [0.28, -0.22], [-0.28, 0.22], [0.28, 0.22]]) {
+    const w = mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.08, 10), M.navy, x, 0.1, z);
+    w.rotation.x = Math.PI / 2;
+    g.add(w);
+  }
+  g.traverse((o) => (o.castShadow = false));
+  return g;
+}
+
+/** Petit bateau qui fait le tour de la ville, dans l'axe X. */
+export function createBoat(color: number): THREE.Group {
+  const g = new THREE.Group();
+  const hull = phys({ color, roughness: 0.35, clearcoat: 0.7 });
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.9, -0.35);
+  shape.lineTo(0.55, -0.35);
+  shape.quadraticCurveTo(1.05, 0, 0.55, 0.35);
+  shape.lineTo(-0.9, 0.35);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.3, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 2 });
+  geo.rotateX(Math.PI / 2);
+  const m = mesh(geo, hull, 0, 0.3, 0);
+  g.add(m);
+  g.add(box(0.5, 0.3, 0.45, M.white, -0.25, 0.3, 0, 0.05));
+  g.add(box(0.48, 0.1, 0.4, M.glass, -0.25, 0.48, 0, 0.03));
+  g.traverse((o) => (o.castShadow = false));
+  return g;
+}
+
+/** Silhouette de supporter (corps + tête), pour une foule instanciée. */
+export function fanGeometry(): THREE.BufferGeometry {
+  const body = new THREE.CapsuleGeometry(0.09, 0.2, 3, 8);
+  body.translate(0, 0.2, 0);
+  const head = new THREE.SphereGeometry(0.075, 10, 8);
+  head.translate(0, 0.45, 0);
+  const merged = new THREE.BufferGeometry();
+  const parts = [body.toNonIndexed(), head.toNonIndexed()];
+  const pos: number[] = [];
+  const nor: number[] = [];
+  for (const p of parts) {
+    pos.push(...(p.getAttribute('position').array as Float32Array));
+    nor.push(...(p.getAttribute('normal').array as Float32Array));
+  }
+  merged.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  merged.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  return merged;
 }

@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { setCityLights } from './models';
 
-export type LightPreset = 'day' | 'sunset' | 'night';
+export type LightPreset = 'day' | 'sunset' | 'night' | 'auto';
 export type Quality = 'low' | 'medium' | 'high';
 
 /** Réglages par niveau de qualité : le niveau bas vise un ordinateur modeste ou l'app Claude. */
@@ -37,7 +37,7 @@ interface Preset {
   exposure: number;
 }
 
-const PRESETS: Record<LightPreset, Preset> = {
+const PRESETS: Record<Exclude<LightPreset, 'auto'>, Preset> = {
   day: {
     sun: 0xffe4bd, sunIntensity: 4.6, sunPos: [-20, 18, -10], sky: 0xfff1d8, ground: 0x3e3a52, hemi: 0.4,
     rim: 0xa9c4ff, rimIntensity: 0.9, envTop: 0x9cc3ec, envHorizon: 0xfff0d6, envBottom: 0x5a5444,
@@ -54,6 +54,45 @@ const PRESETS: Record<LightPreset, Preset> = {
     water: 0x0b1424, cityLights: 1, bloom: 0.9, exposure: 1.15,
   },
 };
+
+/** Cycle jour/nuit : durée d'une journée complète, et étapes (moment de 0 à 1 → ambiance). */
+const DAY_SECONDS = 480;
+const CYCLE: [number, Exclude<LightPreset, 'auto'>][] = [
+  [0, 'day'], [0.42, 'day'], [0.5, 'sunset'], [0.58, 'night'], [0.86, 'night'], [0.94, 'sunset'], [1, 'day'],
+];
+/** Le soleil ne bouge que toutes les 3 s : l'ombre et le reflet du ciel sont recalculés à ce rythme, pas à chaque image. */
+const CYCLE_STEP_MS = 3000;
+
+function mixHex(a: number, b: number, k: number): number {
+  return new THREE.Color(a).lerp(new THREE.Color(b), k).getHex();
+}
+
+/** Mélange de deux ambiances (k = 0 → a, k = 1 → b). */
+function blendPresets(a: Preset, b: Preset, k: number): Preset {
+  const out = { ...a } as Preset;
+  for (const key of Object.keys(a) as (keyof Preset)[]) {
+    const va = a[key];
+    const vb = b[key];
+    if (key === 'sunPos') out.sunPos = (va as number[]).map((v, i) => v + ((vb as number[])[i] - v) * k) as [number, number, number];
+    else if (['sun', 'sky', 'ground', 'rim', 'envTop', 'envHorizon', 'envBottom', 'water'].includes(key)) (out[key] as number) = mixHex(va as number, vb as number, k);
+    else (out[key] as number) = (va as number) + ((vb as number) - (va as number)) * k;
+  }
+  return out;
+}
+
+/** Ambiance à un moment de la journée (0 à 1). */
+function presetAt(t: number): Preset {
+  for (let i = 1; i < CYCLE.length; i++) {
+    const [t1, p1] = CYCLE[i];
+    const [t0, p0] = CYCLE[i - 1];
+    if (t <= t1) {
+      const k = t1 > t0 ? (t - t0) / (t1 - t0) : 0;
+      const smooth = k * k * (3 - 2 * k);
+      return blendPresets(PRESETS[p0], PRESETS[p1], smooth);
+    }
+  }
+  return PRESETS.day;
+}
 
 /**
  * Ciel simplifié (dégradé + disque solaire très lumineux) transformé en carte d'environnement :
@@ -112,6 +151,15 @@ export class World {
   private readonly rim: THREE.DirectionalLight;
   private readonly waterTint: THREE.MeshStandardMaterial;
   private readonly viewSize = 30;
+  /** Cycle jour/nuit automatique, et dernier pas appliqué. */
+  private cycle = false;
+  private cycleStart = performance.now();
+  private lastCycleStep = 0;
+  /** Animations (foule, bateaux…) : redessin continu, limité à `maxFps`. */
+  animating = false;
+  private lastFrame = 0;
+  /** Bornes du déplacement de la vue (centre de la carte et demi-côté). */
+  private bounds = { x: 0, z: 0, half: 40 };
 
   constructor(container: HTMLElement, quality: Quality = 'low') {
     this.container = container;
@@ -164,7 +212,7 @@ export class World {
     // L'eau autour de l'île : une couche teintée qui reçoit l'ombre de la ville et reflète le ciel.
     // En qualité moyenne et haute, un vrai miroir (Reflector) dessous reflète aussi les bâtiments.
     this.waterTint = new THREE.MeshStandardMaterial({ color: 0x2e4c55, transparent: true, opacity: 0.55, roughness: 0.12, metalness: 0 });
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), this.waterTint);
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), this.waterTint);
     water.rotation.x = -Math.PI / 2;
     water.position.y = -1.2;
     water.receiveShadow = true;
@@ -172,7 +220,7 @@ export class World {
     this.scene.background = new THREE.Color(0x1d2226);
 
     this.setQuality(quality);
-    this.setPreset('day');
+    this.setPreset('auto');
     window.addEventListener('resize', () => this.resize());
     this.controls.addEventListener('change', () => this.invalidate());
   }
@@ -206,7 +254,7 @@ export class World {
       this.mirror = null;
     }
     if (c.mirror > 0) {
-      this.mirror = new Reflector(new THREE.PlaneGeometry(90, 90), { clipBias: 0.003, textureWidth: c.mirror, textureHeight: c.mirror, color: 0x8c9698 });
+      this.mirror = new Reflector(new THREE.PlaneGeometry(260, 260), { clipBias: 0.003, textureWidth: c.mirror, textureHeight: c.mirror, color: 0x8c9698 });
       this.mirror.rotation.x = -Math.PI / 2;
       this.mirror.position.y = -1.25;
       this.scene.add(this.mirror);
@@ -239,7 +287,37 @@ export class World {
   }
 
   setPreset(name: LightPreset): void {
-    const p = PRESETS[name];
+    if (name === 'auto') {
+      this.cycle = true;
+      // Le cycle démarre en début de matinée.
+      this.cycleStart = performance.now();
+      this.lastCycleStep = 0;
+      this.applyPreset(presetAt(0));
+      return;
+    }
+    this.cycle = false;
+    this.applyPreset(PRESETS[name]);
+  }
+
+  /** Moment de la journée (0 à 1) quand le cycle est actif, sinon null. */
+  dayTime(): number | null {
+    return this.cycle ? (((performance.now() - this.cycleStart) / 1000 / DAY_SECONDS) % 1) : null;
+  }
+
+  /** Place la caméra au-dessus d'un point de la carte (vue isométrique conservée). */
+  focus(x: number, z: number): void {
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    this.controls.target.set(x, 0, z);
+    this.camera.position.copy(this.controls.target).add(offset);
+    this.invalidate();
+  }
+
+  /** Limite le déplacement de la vue à la carte. */
+  setBounds(x: number, z: number, half: number): void {
+    this.bounds = { x, z, half };
+  }
+
+  private applyPreset(p: Preset): void {
     this.preset = p;
     this.sun.color.setHex(p.sun);
     this.sun.intensity = p.sunIntensity;
@@ -259,13 +337,34 @@ export class World {
     this.invalidate(true);
   }
 
-  /** Appelé à chaque image : ne dessine que si la vue ou la ville a changé. */
-  render(): void {
+  /** Appelé à chaque image : ne dessine que si la vue ou la ville a changé (ou si des animations tournent). */
+  render(now = performance.now()): void {
+    if (this.cycle && now - this.lastCycleStep > CYCLE_STEP_MS) {
+      this.lastCycleStep = now;
+      this.applyPreset(presetAt(this.dayTime() ?? 0));
+    }
     const moved = this.controls.update();
-    if (!moved && !this.dirty) return;
+    if (moved) this.clampTarget();
+    // Les animations tournent à 30 images/s en qualité basse, sans limite sinon.
+    const maxFps = this.quality === 'low' ? 30 : 60;
+    const animFrame = this.animating && now - this.lastFrame >= 1000 / maxFps - 2;
+    if (!moved && !this.dirty && !animFrame) return;
+    this.lastFrame = now;
     this.dirty = false;
     if (this.composer) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
+  }
+
+  private clampTarget(): void {
+    const t = this.controls.target;
+    const { x, z, half } = this.bounds;
+    const cx = THREE.MathUtils.clamp(t.x, x - half, x + half);
+    const cz = THREE.MathUtils.clamp(t.z, z - half, z + half);
+    if (cx !== t.x || cz !== t.z) {
+      const d = new THREE.Vector3(cx - t.x, 0, cz - t.z);
+      t.add(d);
+      this.camera.position.add(d);
+    }
   }
 
   private resize(): void {

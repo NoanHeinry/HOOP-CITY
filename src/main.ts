@@ -6,11 +6,12 @@ import '@fontsource/inter/latin-600.css';
 import '@fontsource/inter/latin-700.css';
 import './style.css';
 import { Game } from './core/game';
-import { BUILDINGS, getBuilding } from './data/buildings';
+import { BUILDINGS, getBuilding, getDistrict } from './data/buildings';
 import { CityView } from './render/cityView';
 import { World, type Quality } from './render/scene';
 import { renderThumbnails } from './render/thumbnails';
 import { clearLocal, exportSave, importSave, loadLocal, saveLocal } from './save/save';
+import { DistrictTags } from './ui/districts';
 import { FranchisePanel } from './ui/franchise';
 import { Toolbar, type Tool } from './ui/toolbar';
 import { formatNumber } from './utils/format';
@@ -34,6 +35,28 @@ let game = new Game(loaded?.state);
 let speed = 1;
 const city = new CityView(world.scene, game.grid.width, game.grid.depth);
 city.onChange = (shadows) => world.invalidate(shadows);
+{
+  const b = city.mapBounds();
+  world.setBounds(b.x, b.z, b.half);
+  const c = city.districtCenter('centre');
+  world.focus(c.x, c.z);
+}
+
+const ANIM_KEY = 'hoop-city-animations';
+const savedAnim = (() => {
+  try {
+    return localStorage.getItem(ANIM_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+})();
+city.animate = savedAnim;
+world.animating = savedAnim;
+
+const bonusTip = document.createElement('div');
+bonusTip.className = 'bonus-tip';
+bonusTip.hidden = true;
+app.appendChild(bonusTip);
 
 let tool: Tool = null;
 let rotation = 0;
@@ -44,6 +67,9 @@ let downAt: { x: number; y: number } | null = null;
 function showCity(): void {
   city.clear();
   for (const p of game.state.placements) city.add(p, false);
+  city.setPlacements(game.state.placements);
+  city.setDistricts(game.state.districts);
+  districtTags?.setGame(game);
 }
 
 function save(): void {
@@ -53,6 +79,7 @@ function save(): void {
 
 function startGame(next: Game): void {
   game = next;
+  districtTags.setGame(game);
   franchise.setGame(game);
   showCity();
   toolbar.refresh(game);
@@ -76,6 +103,17 @@ const toolbar = new Toolbar(app, {
     }
   },
   quality: savedQuality ?? 'low',
+  animations: savedAnim,
+  onAnimations: (on) => {
+    city.animate = on;
+    world.animating = on;
+    world.invalidate();
+    try {
+      localStorage.setItem(ANIM_KEY, on ? 'on' : 'off');
+    } catch {
+      /* réglage non mémorisé */
+    }
+  },
   onExport: () => exportSave(game.state),
   onImport: (code) => {
     try {
@@ -105,6 +143,7 @@ const franchise = new FranchisePanel(
       () => {
         game.relocate();
         showCity();
+        districtTags.refresh();
         save();
         toolbar.toast(`Nouvelle ville ! +${gain} trophée${gain > 1 ? 's' : ''}`, 'good');
       },
@@ -112,6 +151,17 @@ const franchise = new FranchisePanel(
   },
   (text, kind) => toolbar.toast(text, kind),
 );
+
+const districtTags = new DistrictTags(app, game, (id) => city.districtCenter(id), (id) => {
+  if (!game.unlockDistrict(id)) return;
+  city.setDistricts(game.state.districts);
+  districtTags.refresh();
+  toolbar.refresh(game);
+  const c = city.districtCenter(id);
+  world.focus(c.x, c.z);
+  toolbar.toast(`${getDistrict(id).name} est ouvert : de nouvelles cases à construire !`, 'good');
+  save();
+});
 
 /** Affiche les événements du jeu (matchs, objectifs…) sous forme de messages. */
 function showEvents(): void {
@@ -161,7 +211,11 @@ function toggleDebug(): void {
     toolbar.refresh(game);
   });
 }
-if (location.hash === '#debug') toggleDebug();
+if (location.hash === '#debug') {
+  toggleDebug();
+  // Accès console pour tester : hoop.game, hoop.city, hoop.world.
+  Object.assign(window, { hoop: { get game() { return game; }, city, world } });
+}
 
 showCity();
 toolbar.refresh(game);
@@ -170,6 +224,10 @@ setTimeout(() => toolbar.setThumbnails(renderThumbnails(BUILDINGS.map((b) => b.i
 if (game.state.placements.length === 0) toolbar.toast('Construis un stand de snacks pour gagner tes premiers dollars', 'info');
 
 function refreshHover(): void {
+  if (!pointerInside || tool === null || tool === 'demolish') {
+    bonusTip.hidden = true;
+    city.showBoosts([]);
+  }
   if (!pointerInside || tool === null) {
     city.hideGhost();
     city.hideHighlight();
@@ -187,11 +245,45 @@ function refreshHover(): void {
   if (!cell) {
     city.hideGhost();
     city.hideHighlight();
+    showBonus(null, 0, 0, 1);
     return;
   }
-  const ok = game.grid.canPlace(cell.x, cell.z, size) && game.canAfford(tool);
+  const free = game.grid.canPlace(cell.x, cell.z, size);
+  const ok = free && game.canAfford(tool);
   city.showGhost(tool, cell.x, cell.z, size, rotation, ok);
   city.showHighlight(cell.x, cell.z, size, !ok);
+  showBonus(free ? game.preview(tool, cell.x, cell.z) : null, cell.x, cell.z, size);
+}
+
+/** « au Gymnase », « à la Boutique… », « à l'Arena ». */
+function au(id: Parameters<typeof getBuilding>[0]): string {
+  const name = getBuilding(id).name;
+  if (id === 'arena') return `à l'${name}`;
+  if (id === 'shop' || id === 'radio') return `à la ${name}`;
+  return `au ${name}`;
+}
+
+/** Bulle au-dessus de l'hologramme : bonus de voisinage gagnés et donnés, bonus du quartier. */
+function showBonus(pv: ReturnType<Game['preview']> | null, x: number, z: number, size: number): void {
+  const lines: string[] = [];
+  if (pv) {
+    for (const from of pv.self.from) {
+      const v = getBuilding(tool as Exclude<typeof tool, null | 'demolish'>).neighbors?.[from] ?? 0;
+      lines.push(`<li class="up">+${Math.round(v * 100)} % grâce ${au(from)}</li>`);
+    }
+    for (const b of pv.boosts) lines.push(`<li class="give">Donne +${Math.round(b.bonus * 100)} % ${au(b.placement.buildingId)}</li>`);
+    if (pv.district) {
+      const what = pv.district.dollars ? `+${Math.round(pv.district.dollars * 100)} % d'argent` : `+${Math.round(pv.district.fans * 100)} % de fans`;
+      lines.push(`<li class="zone">${pv.district.name} : ${what}</li>`);
+    }
+    city.showBoosts([...pv.sources, ...pv.boosts.map((b) => b.placement)]);
+  } else city.showBoosts([]);
+  bonusTip.hidden = lines.length === 0;
+  if (!lines.length) return;
+  bonusTip.innerHTML = `<ul>${lines.join('')}</ul>`;
+  const p = city.center(x, z, size).setY(2.6).project(world.camera);
+  const rect = app.getBoundingClientRect();
+  bonusTip.style.transform = `translate(${((p.x + 1) / 2) * rect.width}px, ${((1 - p.y) / 2) * rect.height}px) translate(-50%, -100%)`;
 }
 
 function act(): void {
@@ -202,6 +294,7 @@ function act(): void {
     const res = target ? game.demolish(target.id) : null;
     if (res) {
       city.remove(res.placement);
+      city.setPlacements(game.state.placements);
       toolbar.toast(`Démoli : +${formatNumber(res.refund)} $`, 'info');
     }
   } else {
@@ -212,11 +305,12 @@ function act(): void {
     const res = game.build(tool, cell.x, cell.z, rotation);
     if (res.ok) {
       city.add(res.placement);
+      city.setPlacements(game.state.placements);
       toolbar.toast(`${getBuilding(tool).name} : −${formatNumber(cost)} $`, 'good');
     } else if (res.reason === 'money') {
       toolbar.toast(`Il manque ${formatNumber(cost - game.state.dollars)} $`, 'bad');
     } else if (res.reason === 'space') {
-      toolbar.toast('Pas assez de place ici', 'bad');
+      toolbar.toast(game.isBuildable(cell.cellX, cell.cellZ) ? 'Pas assez de place ici' : 'Ce quartier est encore fermé', 'bad');
     }
   }
   toolbar.refresh(game);
@@ -278,12 +372,14 @@ function loop(now: number): void {
   if (uiAcc > 200) {
     toolbar.refresh(game);
     franchise.refresh();
+    districtTags.refresh();
     showEvents();
     if (tool && tool !== 'demolish') refreshHover();
     uiAcc = 0;
   }
   city.update(now);
-  world.render();
+  world.render(now);
+  districtTags.place(world.camera, app.clientWidth, app.clientHeight);
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);

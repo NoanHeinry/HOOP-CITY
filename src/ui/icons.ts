@@ -1,6 +1,6 @@
 import {
   Basketball, Beer, Coins, createElement, Download, Dumbbell, Flame, Hammer, Keyboard, Landmark, Lock, Moon, Popcorn, RadioTower,
-  RotateCcw, RotateCw, Settings, Shirt, Sun, Sunset, Target, Trash2, TreePine, Trophy, Upload, Users, Warehouse, X, type IconNode,
+  RotateCcw, RotateCw, Settings, Sparkles, SunMoon, Shirt, Sun, Sunset, Target, Trash2, TreePine, Trophy, Upload, Users, Warehouse, X, type IconNode,
 } from 'lucide';
 import type { BuildingId } from '../data/buildings';
 
@@ -32,6 +32,8 @@ export const ICON = {
   keys: (s?: number) => svg(Keyboard, s),
   close: (s?: number) => svg(X, s),
   rotate: (s?: number) => svg(RotateCw, s),
+  auto: (s?: number) => svg(SunMoon, s),
+  sparkles: (s?: number) => svg(Sparkles, s),
 };
 
 const BUILDING_ICONS: Record<BuildingId, IconNode> = {

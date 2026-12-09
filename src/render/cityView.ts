@@ -1,7 +1,32 @@
 import * as THREE from 'three';
 import type { Placement } from '../core/grid';
-import type { BuildingId } from '../data/buildings';
-import { createBuilding, createIsland, TILE } from './models';
+import { DISTRICTS, type BuildingId, type DistrictId } from '../data/buildings';
+import { CityLife } from './life';
+import { createBridge, createBuilding, createIsland, TILE } from './models';
+
+/** Voile rayé posé sur un quartier encore fermé. */
+function lockedTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = 'rgba(12,16,20,0.62)';
+  g.fillRect(0, 0, 256, 256);
+  g.strokeStyle = 'rgba(255,255,255,0.10)';
+  g.lineWidth = 14;
+  for (let i = -256; i < 512; i += 40) {
+    g.beginPath();
+    g.moveTo(i, 0);
+    g.lineTo(i + 256, 256);
+    g.stroke();
+  }
+  g.setLineDash([18, 12]);
+  g.strokeStyle = 'rgba(46,230,111,0.9)';
+  g.lineWidth = 6;
+  g.strokeRect(5, 5, 246, 246);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
 
 interface Anim {
   object: THREE.Object3D;
@@ -54,11 +79,54 @@ export class CityView {
   onChange: (shadows: boolean) => void = () => {};
   private readonly width: number;
   private readonly depth: number;
+  /** Voiles des quartiers fermés, ponts (bouts en unités 3D) et vie de la ville. */
+  private readonly veils = new Map<DistrictId, THREE.Mesh>();
+  private readonly bridges: { to: DistrictId; a: THREE.Vector3; b: THREE.Vector3 }[] = [];
+  private readonly life: CityLife;
+  private readonly boostMarks: THREE.Mesh[] = [];
+  private readonly boostMat: THREE.MeshBasicMaterial;
+  private lastUpdate = performance.now();
+  /** Animations activées (réglage) : la foule et les bateaux bougent. */
+  animate = true;
 
   constructor(scene: THREE.Scene, width: number, depth: number) {
     this.width = width;
     this.depth = depth;
-    this.root.add(createIsland(width, depth));
+    // Un îlot par quartier ; seul le centre-ville a de vraies lumières (les autres : ampoules qui brillent).
+    const veilMat = new THREE.MeshBasicMaterial({ map: lockedTexture(), transparent: true, depthWrite: false });
+    const centre = DISTRICTS[0];
+    for (const d of DISTRICTS) {
+      const island = createIsland(d.size, d.size, d.id === 'centre');
+      island.position.copy(this.center(d.x, d.z, d.size));
+      this.root.add(island);
+      if (d.id !== 'centre') {
+        const veil = new THREE.Mesh(new THREE.PlaneGeometry(d.size * TILE, d.size * TILE), veilMat);
+        veil.rotation.x = -Math.PI / 2;
+        veil.position.copy(this.center(d.x, d.z, d.size)).setY(0.03);
+        veil.renderOrder = 1;
+        this.root.add(veil);
+        this.veils.set(d.id, veil);
+        // Pont depuis le centre-ville, au milieu du côté commun.
+        const alongX = d.x >= centre.x + centre.size;
+        const gap = alongX ? d.x - (centre.x + centre.size) : d.z - (centre.z + centre.size);
+        const mid = Math.floor(centre.size / 2) - 1;
+        const from = alongX ? this.center(centre.x + centre.size - 1, centre.z + mid, 2) : this.center(centre.x + mid, centre.z + centre.size - 1, 2);
+        const bx = alongX ? (from.x + TILE / 2 + (gap * TILE) / 2) : from.x;
+        const bz = alongX ? from.z : from.z + TILE / 2 + (gap * TILE) / 2;
+        const bridge = createBridge(gap * TILE + 1.2, 2.4);
+        bridge.position.set(bx, 0, bz);
+        if (!alongX) bridge.rotation.y = Math.PI / 2;
+        this.root.add(bridge);
+        const half = (gap * TILE) / 2 + 1.5;
+        const a = new THREE.Vector3(bx - (alongX ? half : 0), 0, bz - (alongX ? 0 : half));
+        const b = new THREE.Vector3(bx + (alongX ? half : 0), 0, bz + (alongX ? 0 : half));
+        this.bridges.push({ to: d.id, a, b });
+      }
+    }
+    this.life = new CityLife(scene, (x, z, size) => this.center(x, z, size));
+    const cc = this.center(centre.x, centre.z, centre.size);
+    this.life.addBoatLoop(cc.x, cc.z, (centre.size * TILE) / 2 + 2);
+    this.boostMat = new THREE.MeshBasicMaterial({ color: 0x35ff7a, transparent: true, opacity: 0.55, depthWrite: false });
     this.highlight = new THREE.Mesh(
       new THREE.PlaneGeometry(1, 1),
       new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false }),
@@ -86,7 +154,7 @@ export class CityView {
   }
 
   /** Centre 3D de l'emprise d'un bâtiment de côté `size` posé à la case (x, z). */
-  private center(x: number, z: number, size: number): THREE.Vector3 {
+  center(x: number, z: number, size: number): THREE.Vector3 {
     return new THREE.Vector3((-this.width / 2 + x + size / 2) * TILE, 0, (-this.depth / 2 + z + size / 2) * TILE);
   }
 
@@ -101,6 +169,50 @@ export class CityView {
     const x = Math.min(Math.max(Math.round(fx - size / 2), 0), this.width - size);
     const z = Math.min(Math.max(Math.round(fz - size / 2), 0), this.depth - size);
     return { x, z, cellX: Math.floor(fx), cellZ: Math.floor(fz) };
+  }
+
+  /** Centre 3D d'un quartier (pour y poser une étiquette ou y amener la caméra). */
+  districtCenter(id: DistrictId): THREE.Vector3 {
+    const d = DISTRICTS.find((x) => x.id === id)!;
+    return this.center(d.x, d.z, d.size);
+  }
+
+  /** Centre et demi-côté de toute la carte, en unités 3D. */
+  mapBounds(): { x: number; z: number; half: number } {
+    return { x: 0, z: 0, half: (Math.max(this.width, this.depth) * TILE) / 2 };
+  }
+
+  /** Affiche les quartiers ouverts (sans voile) et la circulation sur leurs ponts. */
+  setDistricts(open: readonly DistrictId[]): void {
+    this.veils.forEach((veil, id) => (veil.visible = !open.includes(id)));
+    for (const b of this.bridges) this.life.setBridgeTraffic(b.to, b.a, b.b, open.includes(b.to));
+    this.onChange(false);
+  }
+
+  /** Met à jour la foule d'après les bâtiments posés. */
+  setPlacements(placements: readonly Placement[]): void {
+    this.life.setPlacements(placements);
+    this.onChange(false);
+  }
+
+  /** Surligne en vert les voisins qui donnent ou reçoivent un bonus pendant le placement. */
+  showBoosts(list: readonly { x: number; z: number; size: number }[]): void {
+    while (this.boostMarks.length < list.length) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.boostMat);
+      m.rotation.x = -Math.PI / 2;
+      m.renderOrder = 1;
+      this.root.add(m);
+      this.boostMarks.push(m);
+    }
+    this.boostMarks.forEach((m, i) => {
+      const f = list[i];
+      m.visible = !!f;
+      if (f) {
+        m.position.copy(this.center(f.x, f.z, f.size)).setY(0.05);
+        m.scale.set(f.size * TILE + 0.3, f.size * TILE + 0.3, 1);
+      }
+    });
+    this.onChange(false);
   }
 
   add(p: Placement, animate = true): void {
@@ -194,6 +306,13 @@ export class CityView {
   }
 
   update(now: number): void {
+    const dt = Math.min((now - this.lastUpdate) / 1000, 0.1);
+    this.lastUpdate = now;
+    if (this.animate) {
+      this.life.update(dt, now);
+      this.boostMat.opacity = 0.35 + 0.25 * Math.sin(now / 200);
+    }
+    this.life.root.visible = this.animate;
     if (this.anims.length) this.onChange(true);
     // L'hologramme est animé : on redessine tant qu'il est affiché (seulement pendant un placement).
     if (this.ghost?.visible) {

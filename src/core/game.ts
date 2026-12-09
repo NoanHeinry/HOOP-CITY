@@ -1,4 +1,5 @@
-import { BALANCE, getBuilding, type BuildingId } from '../data/buildings';
+import { BALANCE, DISTRICTS, districtAt, getBuilding, getDistrict, type BuildingId, type DistrictId } from '../data/buildings';
+import { cityOutput, neighborBonus, touches, type NeighborBonus } from './adjacency';
 import { createRandom } from '../utils/random';
 import { CityGrid, type Placement } from './grid';
 import { OBJECTIVES } from './objectives';
@@ -6,7 +7,8 @@ import { age, generatePlayer, overall, POSITIONS, starters, teamRating, TIER_LEV
 import { emptyUpgrades, trophiesFor, UPGRADES, type UpgradeId, type Upgrades } from './prestige';
 import { createSeason, LEAGUES, ME, myRank, playNext, type MatchResult, type Season } from './season';
 
-export const GRID_SIZE = 10;
+/** Côté de la carte entière, en cases (plusieurs quartiers séparés par l'eau). */
+export const GRID_SIZE = BALANCE.mapSize;
 /** Fans nécessaires pour fonder l'équipe. */
 export const TEAM_UNLOCK_FANS = 100;
 /** Secondes entre deux matchs. */
@@ -22,6 +24,8 @@ export interface GameState {
   totalDollars: number;
   totalFans: number;
   placements: Placement[];
+  /** Quartiers débloqués (le centre-ville l'est toujours). */
+  districts: DistrictId[];
   /** Graine du hasard : avance à chaque tirage, pour des parties rejouables à l'identique. */
   rng: number;
   nextPlayerId: number;
@@ -50,6 +54,24 @@ export type GameEvent =
 
 export type BuildResult = { ok: true; placement: Placement } | { ok: false; reason: 'locked' | 'money' | 'space' };
 
+/** Ce que changerait un bâtiment posé ici : son propre bonus et celui qu'il donne à ses voisins. */
+export interface PlacementPreview {
+  self: NeighborBonus;
+  /** Voisins qui lui donnent ce bonus. */
+  sources: Placement[];
+  /** Bonus du quartier (argent ou fans), 0 hors quartier. */
+  district: { dollars: number; fans: number; name: string } | null;
+  /** Voisins qui gagneraient un bonus grâce à lui. */
+  boosts: { placement: Placement; bonus: number }[];
+}
+
+export interface DistrictStatus {
+  unlocked: boolean;
+  /** Conditions qui manquent encore (texte), argent compris. */
+  missing: string[];
+  canUnlock: boolean;
+}
+
 /** Prix du prochain exemplaire : prix de base × 1,15^(nombre déjà construit). */
 export function costOf(id: BuildingId, owned: number): number {
   return Math.ceil(getBuilding(id).baseCost * Math.pow(BALANCE.costGrowth, owned));
@@ -68,17 +90,15 @@ export function multiplierOf(state: GameState): number {
   return (1 + 0.25 * state.upgrades.marketing) * (1 + radio) * (1 + state.hype);
 }
 
-/** Production par seconde : bâtiments + billetterie (chaque fan rapporte un peu d'argent). */
+/**
+ * Production par seconde : bâtiments (avec bonus de voisinage et de quartier)
+ * + billetterie (chaque fan rapporte un peu d'argent), le tout × multiplicateur global.
+ */
 export function ratesOf(state: GameState): Rates {
-  let dollarsPerSec = state.fans * BALANCE.dollarsPerFan;
-  let fansPerSec = 0;
-  for (const p of state.placements) {
-    const def = getBuilding(p.buildingId);
-    dollarsPerSec += def.dollarsPerSec;
-    fansPerSec += def.fansPerSec;
-  }
+  const city = cityOutput(state.placements);
+  const dollarsPerSec = state.fans * BALANCE.dollarsPerFan + city.dollarsPerSec;
   const multiplier = multiplierOf(state);
-  return { dollarsPerSec: dollarsPerSec * multiplier, fansPerSec: fansPerSec * multiplier, multiplier };
+  return { dollarsPerSec: dollarsPerSec * multiplier, fansPerSec: city.fansPerSec * multiplier, multiplier };
 }
 
 export function newGameState(keep?: Pick<GameState, 'trophies' | 'upgrades' | 'relocations' | 'rng' | 'objective'>): GameState {
@@ -89,6 +109,7 @@ export function newGameState(keep?: Pick<GameState, 'trophies' | 'upgrades' | 'r
     totalDollars: 0,
     totalFans: 0,
     placements: [],
+    districts: ['centre'],
     rng: keep?.rng ?? 20261208,
     nextPlayerId: 1,
     roster: [],
@@ -122,6 +143,7 @@ export class Game {
   constructor(state: GameState = newGameState()) {
     this.state = state;
     this.grid = new CityGrid(GRID_SIZE, GRID_SIZE);
+    this.grid.setUsable((x, z) => this.isBuildable(x, z));
     // Reconstruit la grille à partir des bâtiments sauvegardés.
     const saved = state.placements;
     state.placements = [];
@@ -185,6 +207,68 @@ export class Game {
 
   rates(): Rates {
     return ratesOf(this.state);
+  }
+
+  /** La case appartient à un quartier débloqué. */
+  isBuildable(x: number, z: number): boolean {
+    const d = districtAt(x, z);
+    return !!d && this.state.districts.includes(d.id);
+  }
+
+  /** Bonus de voisinage actuel d'un bâtiment posé. */
+  bonusOf(p: Placement): NeighborBonus {
+    return neighborBonus(p, this.state.placements);
+  }
+
+  /** Aperçu des bonus si on posait `id` à (x, z) : pour l'hologramme de placement. */
+  preview(id: BuildingId, x: number, z: number): PlacementPreview {
+    const size = getBuilding(id).size;
+    const self = { buildingId: id, x, z, size };
+    const d = districtAt(x, z);
+    const boosts: PlacementPreview['boosts'] = [];
+    const sources: Placement[] = [];
+    const rules = getBuilding(id).neighbors ?? {};
+    for (const p of this.state.placements) {
+      if (!touches(self, p)) continue;
+      if (rules[p.buildingId] && !sources.some((q) => q.buildingId === p.buildingId)) sources.push(p);
+      const rule = getBuilding(p.buildingId).neighbors?.[id];
+      // Le voisin ne gagne rien s'il a déjà un voisin du même type.
+      if (rule && !this.bonusOf(p).from.includes(id)) boosts.push({ placement: p, bonus: rule });
+    }
+    return {
+      self: neighborBonus(self, this.state.placements),
+      sources,
+      district: d && (d.dollarsBonus || d.fansBonus) ? { dollars: d.dollarsBonus ?? 0, fans: d.fansBonus ?? 0, name: d.name } : null,
+      boosts,
+    };
+  }
+
+  // ---------- Quartiers ----------
+
+  districtStatus(id: DistrictId): DistrictStatus {
+    const d = getDistrict(id);
+    const unlocked = this.state.districts.includes(id);
+    const missing: string[] = [];
+    if (!unlocked) {
+      if (d.wins && this.state.stats.wins < d.wins) missing.push(`${d.wins} victoires (${this.state.stats.wins}/${d.wins})`);
+      if (d.tier && this.state.tier < d.tier) missing.push(`atteindre la ${LEAGUES[d.tier]}`);
+      if (this.state.dollars < d.cost) missing.push(`${d.cost.toLocaleString('fr-FR')} $`);
+    }
+    return { unlocked, missing, canUnlock: !unlocked && missing.length === 0 };
+  }
+
+  unlockDistrict(id: DistrictId): boolean {
+    if (!this.districtStatus(id).canUnlock) return false;
+    this.state.dollars -= getDistrict(id).cost;
+    this.state.districts.push(id);
+    this.changed();
+    this.checkObjectives();
+    return true;
+  }
+
+  /** Quartiers dans l'ordre de la carte, avec leur état. */
+  districts(): { def: (typeof DISTRICTS)[number]; status: DistrictStatus }[] {
+    return DISTRICTS.map((def) => ({ def, status: this.districtStatus(def.id) }));
   }
 
   // ---------- Temps ----------

@@ -22,11 +22,18 @@ export class CityGrid {
 
   readonly width: number;
   readonly depth: number;
+  /** Cases constructibles (quartier débloqué) ; par défaut, toute la grille. */
+  private usable: (x: number, z: number) => boolean = () => true;
 
   constructor(width: number, depth: number) {
     this.width = width;
     this.depth = depth;
     this.cells = new Array(width * depth).fill(null);
+  }
+
+  /** Change les cases constructibles (déblocage d'un quartier). */
+  setUsable(fn: (x: number, z: number) => boolean): void {
+    this.usable = fn;
   }
 
   inBounds(x: number, z: number, size = 1): boolean {
@@ -37,6 +44,7 @@ export class CityGrid {
     if (!this.inBounds(x, z, size)) return false;
     for (let dz = 0; dz < size; dz++) {
       for (let dx = 0; dx < size; dx++) {
+        if (!this.usable(x + dx, z + dz)) return false;
         if (this.cells[(z + dz) * this.width + (x + dx)] !== null) return false;
       }
     }

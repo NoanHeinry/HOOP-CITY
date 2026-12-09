@@ -17,6 +17,7 @@ export const OBJECTIVES: Objective[] = [
   { text: 'Construis une boutique de maillots', reward: 300, progress: owned('shop', 1) },
   { text: 'Atteins 500 fans', reward: 600, progress: (g) => [Math.min(Math.floor(g.state.fans), 500), 500] },
   { text: 'Termine une saison', reward: 1500, progress: (g) => [Math.min(g.state.stats.seasons, 1), 1] },
+  { text: 'Débloque le quartier du Port', reward: 2500, progress: (g) => [g.state.districts.includes('port') ? 1 : 0, 1] },
   { text: 'Construis un gymnase', reward: 2000, progress: owned('gym', 1) },
   { text: 'Remporte un titre', reward: 5000, progress: (g) => [Math.min(g.state.stats.titles, 1), 1] },
   { text: "Construis l'arena", reward: 20000, progress: owned('arena', 1) },

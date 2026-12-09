@@ -12,6 +12,8 @@ export interface ToolbarCallbacks {
   onPreset: (preset: LightPreset) => void;
   onQuality: (quality: Quality) => void;
   quality: Quality;
+  onAnimations: (on: boolean) => void;
+  animations: boolean;
   onExport: () => string;
   onImport: (code: string) => string | null;
   onReset: () => void;
@@ -42,6 +44,12 @@ function perks(b: BuildingDef): [string, string][] {
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** Bons voisins d'un bâtiment, sur une ligne : « Arena +25 % · Gymnase +10 % ». */
+function neighborsLine(b: BuildingDef): string {
+  const list = Object.entries(b.neighbors ?? {}).map(([id, v]) => `${esc(BUILDINGS.find((x) => x.id === id)!.name)} +${Math.round((v as number) * 100)} %`);
+  return list.length ? `<p class="nb"><b>Voisins</b> ${list.join(' · ')}</p>` : '';
+}
 
 /**
  * Interface du jeu : ressources en haut, un gros bouton « Construire » en bas
@@ -94,8 +102,11 @@ export class Toolbar {
        </div>
        <div class="menu" hidden>
          <section><h5>Ambiance</h5><div class="seg">
-           <button data-preset="day" class="on">${ICON.day(14)}Jour</button><button data-preset="sunset">${ICON.sunset(14)}Soir</button><button data-preset="night">${ICON.night(14)}Nuit</button>
-         </div></section>
+           <button data-preset="auto" class="on">${ICON.auto(14)}Auto</button><button data-preset="day">${ICON.day(14)}Jour</button><button data-preset="sunset">${ICON.sunset(14)}Soir</button><button data-preset="night">${ICON.night(14)}Nuit</button>
+         </div><small>Auto : le jour et la nuit se succèdent (une journée dure 8 minutes).</small></section>
+         <section><h5>Animations</h5><div class="seg">
+           <button data-anim="on">${ICON.sparkles(14)}Activées</button><button data-anim="off">Coupées</button>
+         </div><small>Foule, bateaux et voitures. Coupe-les si le jeu rame.</small></section>
          <section><h5>Qualité graphique</h5><div class="seg">
            <button data-quality="low">Basse</button><button data-quality="medium">Moyenne</button><button data-quality="high">Haute</button>
          </div><small>Basse : plus fluide. Haute : reflets dans l'eau, halo et ombrage doux.</small></section>
@@ -125,6 +136,7 @@ export class Toolbar {
           <h3>${esc(b.name)}</h3>
           <p>${esc(b.description)}</p>
           <ul class="perks">${perks(b).map(([v, l]) => `<li><b>${v}</b><small>${l}</small></li>`).join('')}</ul>
+          ${neighborsLine(b)}
           <button class="cta buy" data-buy="${b.id}"></button>
         </div>`;
       grid.appendChild(card);
@@ -149,6 +161,13 @@ export class Toolbar {
       btn.onclick = () => {
         root.querySelectorAll('[data-quality]').forEach((b) => b.classList.toggle('on', b === btn));
         cb.onQuality(btn.dataset.quality as Quality);
+      };
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-anim]').forEach((btn) => {
+      btn.classList.toggle('on', (btn.dataset.anim === 'on') === cb.animations);
+      btn.onclick = () => {
+        root.querySelectorAll('[data-anim]').forEach((b) => b.classList.toggle('on', b === btn));
+        cb.onAnimations(btn.dataset.anim === 'on');
       };
     });
     root.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((btn) => {
