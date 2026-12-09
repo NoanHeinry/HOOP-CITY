@@ -31,4 +31,4 @@ Mode debug : ajouter `#debug` à l'adresse, ou Maj + D.
 
 ## Crédits
 
-- Portraits des joueurs : style « Open Peeps » de Pablo Stanley (CC0), généré avec DiceBear (MIT).
+- Portraits des joueurs : personnages de la [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox) (licence MIT, © 2020 Microsoft), habillés en tenue d’équipe et rendus en images.

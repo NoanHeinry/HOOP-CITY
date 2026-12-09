@@ -11,6 +11,8 @@ export const STAT_KEYS: StatKey[] = ['tir', 'defense', 'passe', 'rebond', 'physi
 export interface Player {
   id: number;
   name: string;
+  /** 'f' pour une joueuse ; absent pour un joueur (sauvegardes anciennes comprises). */
+  gender?: 'f';
   position: Position;
   age: number;
   rarity: Rarity;
@@ -63,9 +65,12 @@ export function generatePlayer(rnd: () => number, id: number, level: number, pos
     const spread = (rnd() + rnd() + rnd() - 1.5) * 10;
     stats[k] = clamp(level + r.bonus + PROFILE[pos][k] + spread + (trait?.stat === k ? 6 : 0));
   }
+  // Ligue mixte : environ 3 joueurs sur 10 sont des joueuses (tiré de l'id, sans toucher à la suite aléatoire).
+  const female = ((Math.imul(id, 2654435761) >>> 0) % 10) < 3;
   return {
     id,
-    name: `${pick(rnd, names.firstNames)} ${pick(rnd, names.lastNames)}`,
+    ...(female ? { gender: 'f' as const } : {}),
+    name: `${pick(rnd, female ? names.firstNamesF : names.firstNames)} ${pick(rnd, names.lastNames)}`,
     position: pos,
     age: 19 + Math.floor(rnd() * 12),
     rarity: r.rarity,
