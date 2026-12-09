@@ -168,13 +168,12 @@ function fits(g: Game, id: BuildingId, x: number, z: number, size: number): bool
 }
 
 /**
- * Comme un joueur qui planifie sa ville : il garde un terrain libre pour chaque bâtiment d'équipe à venir
- * (l'Arena en 3 × 3, les centres d'entraînement, et pour « Malin + ville » une salle de chaque type).
+ * Il planifie sa ville : un terrain libre pour l'Arena, et pour « Malin + ville » un pour chaque salle débloquée qu'il n'a pas encore.
  */
 function reservedLots(g: Game, strategy: Strategy): Lot[] {
   const wants: BuildingId[] = [];
-  if (!g.owned('arena')) wants.push('arena');
-  for (let i = g.owned('training'); i < 5; i++) wants.push('training');
+  // Comme un joueur qui voit venir l'Arena : un terrain de 3 × 3 gardé libre.
+  if (!g.owned('arena') && g.isUnlocked('arena')) wants.push('arena');
   if (strategy === 'ville') for (const id of SALLES) if (!g.owned(id) && g.isUnlocked(id)) wants.push(id);
   const out: Lot[] = [];
   for (const id of wants) {
@@ -288,22 +287,6 @@ function manageTeam(g: Game, strategy: Strategy, built: (id: BuildingId) => void
 }
 
 const SALLES: BuildingId[] = ['shooting', 'weights', 'video', 'recovery', 'academy'];
-
-/**
- * Comme un joueur raisonnable, quelle que soit sa façon de gérer l'équipe : il garde de la place
- * pour les bâtiments qui rendent l'équipe plus forte (centres d'entraînement, une Arena)
- * et les achète dès qu'ils coûtent moins de la moitié de son argent.
- */
-function teamBuildings(g: Game, built: (id: BuildingId) => void): void {
-  const wants: BuildingId[] = [];
-  if (g.owned('training') < 5) wants.push('training');
-  if (g.owned('arena') < 1) wants.push('arena');
-  for (const id of wants) {
-    if (!g.isUnlocked(id) || g.nextCost(id) > g.state.dollars * 0.5) continue;
-    const spot = bestSpot(g, id);
-    if (spot && g.build(id, spot.x, spot.z).ok) built(id);
-  }
-}
 
 /** Une salle de chaque type dès qu'elle coûte moins d'un quart de l'argent, et l'équipementier qui rapporte le plus. */
 function cityTeam(g: Game, built: (id: BuildingId) => void): void {
@@ -452,7 +435,6 @@ export function simulate(hours = 100, dt = 1, decideEvery = 10, trace?: (t: numb
       }
       for (const d of g.districts()) if (!d.status.unlocked && d.status.canUnlock && g.unlockDistrict(d.def.id)) mark(t, `Quartier débloqué : ${d.def.name}`);
       const built = (id: BuildingId) => mark(t, `1er bâtiment : ${getBuilding(id).name}`);
-      teamBuildings(g, built);
       manageTeam(g, strategy, built);
       const st = g.state;
       if (g.teamFounded()) mark(t, 'Équipe fondée');

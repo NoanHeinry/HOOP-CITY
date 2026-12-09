@@ -57,7 +57,9 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 /** Bons voisins d'un bâtiment, sur une ligne : « Arena +25 % · Gymnase +10 % ». */
 function neighborsLine(b: BuildingDef): string {
-  const list = Object.entries(b.neighbors ?? {}).map(([id, v]) => `${esc(BUILDINGS.find((x) => x.id === id)!.name)} +${Math.round((v as number) * 100)} %`);
+  // Une gêne (bonus négatif) s'affiche avec son signe : « Bar sportif −30 % ».
+  const pct = (v: number) => `${v < 0 ? '−' : '+'}${Math.abs(Math.round(v * 100))} %`;
+  const list = Object.entries(b.neighbors ?? {}).map(([id, v]) => `${esc(BUILDINGS.find((x) => x.id === id)!.name)} ${pct(v as number)}`);
   return list.length ? `<p class="nb"><b>Voisins</b> ${list.join(' · ')}</p>` : '';
 }
 
