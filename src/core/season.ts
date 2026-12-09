@@ -274,7 +274,9 @@ export function clubLineup(c: Club): Lineup {
 
 /** Effet de ta tactique contre un club (style adverse et accord avec ton effectif). */
 export function matchupEdge(me: Lineup, opp: Club): TacticEdge {
-  return tacticEdge(me.players.slice(0, 5), me.players.slice(5), me.tactic ?? DEFAULT_TACTIC, clubStyle(opp));
+  const e = tacticEdge(me.players.slice(0, 5), me.players.slice(5), me.tactic ?? DEFAULT_TACTIC, clubStyle(opp));
+  // Salle vidéo : le staff a décortiqué l'adversaire, un bon plan de jeu rapporte un point de plus.
+  return me.tacticBonus && e.total > 0 ? { ...e, total: e.total + me.tacticBonus } : e;
 }
 
 /** Prochain match de l'équipe du joueur : adversaire, domicile ou non, et tour. */
@@ -309,7 +311,8 @@ function addLine(s: Season, club: number, l: BoxLine, age: number): void {
 function playOne(s: Season, rnd: () => number, h: number, a: number, stage: Stage, me: Lineup, ages: Map<number, number>): { index: number; sim: GameSim } {
   const mine = h === ME || a === ME;
   // Ta note du match : celle de l'effectif, plus ou moins l'effet de ta tactique contre ce club.
-  const mineRated = mine ? { ...me, rating: me.rating + matchupEdge(me, s.clubs[h === ME ? a : h]).total } : me;
+  // Plus l'avantage du terrain de ta ville quand tu reçois (Arena, équipementier).
+  const mineRated = mine ? { ...me, rating: me.rating + matchupEdge(me, s.clubs[h === ME ? a : h]).total + (h === ME ? (me.homeBonus ?? 0) : 0) } : me;
   const lineup = (i: number) => (i === ME ? mineRated : clubLineup(s.clubs[i]));
   const sim = playGame(rnd, lineup(h), lineup(a), mine);
   const [hs, as] = sim.score;

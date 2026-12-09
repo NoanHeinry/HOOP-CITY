@@ -1,4 +1,8 @@
 import { BALANCE, districtAt, getBuilding, type BuildingId } from '../data/buildings';
+import {
+  MATCH_NIGHT_BOOST, MATCH_NIGHT_SNEAKERS, MATCH_NIGHT_SNEAKERS_STAR, RETRO_MAX, RETRO_MAX_STAR, RETRO_PER_TITLE, RETRO_PER_TITLE_STAR, SPONSOR_SHOP_BONUS,
+  STREET_CAMPUS_BONUS, STREET_CAMPUS_STAR,
+} from './facilities';
 
 /** Emprise d'un bâtiment sur la carte (la même forme que Placement). */
 export interface Footprint {
@@ -17,6 +21,8 @@ export interface CityContext {
   matchNight?: boolean;
   /** Plus haute étoile atteinte par type de bâtiment (album) : ★4 = +5 % pour ce type. */
   album?: Partial<Record<BuildingId, number>>;
+  /** Marque équipementier de l'équipe : ses boutiques +25 %. */
+  sponsor?: BuildingId | null;
 }
 
 /** Nombre d'étoiles d'un bâtiment à ce niveau (0 à 4). */
@@ -124,23 +130,42 @@ function perkMultiplier(self: Footprint, ctx: CityContext): number {
   return m;
 }
 
+/** Bonus propres aux marques (Campus, titres, équipementier), qui s'ajoutent au voisinage ; plus forts à ★3. */
+export function brandBonus(id: BuildingId, districtId: string | undefined, ctx: CityContext = {}, level = 1): number {
+  const star = starsOf(level) >= 3;
+  let bonus = 0;
+  if (id === 'street' && districtId === 'campus') bonus += star ? STREET_CAMPUS_STAR : STREET_CAMPUS_BONUS;
+  if (id === 'retro') bonus += star ? Math.min(RETRO_MAX_STAR, RETRO_PER_TITLE_STAR * (ctx.titles ?? 0)) : Math.min(RETRO_MAX, RETRO_PER_TITLE * (ctx.titles ?? 0));
+  if (ctx.sponsor && ctx.sponsor === id) bonus += SPONSOR_SHOP_BONUS;
+  return bonus;
+}
+
+/** Soir de match : ×1,5 pour les bars et les boutiques, ×2 pour Semelle d'Or (×3 à ★3). */
+export function matchNightBoost(id: BuildingId, ctx: CityContext = {}, level = 1): number {
+  if (!ctx.matchNight) return 1;
+  if (id === 'sneakers') return starsOf(level) >= 3 ? MATCH_NIGHT_SNEAKERS_STAR : MATCH_NIGHT_SNEAKERS;
+  return id === 'bar' || getBuilding(id).family === 'boutique' ? MATCH_NIGHT_BOOST : 1;
+}
+
 /**
  * Production d'un bâtiment posé, avant le multiplicateur global :
- * production de base × niveau × (1 + voisinage + bonus du quartier) × effets.
+ * production de base × niveau × (1 + voisinage + bonus du quartier + bonus de marque) × effets × soir de match.
  */
 export function outputOf(self: Footprint, others: Iterable<Footprint>, ctx: CityContext = {}): BuildingOutput {
   const def = getBuilding(self.buildingId);
   const near = neighborBonus(self, others).bonus;
   const district = districtAt(self.x, self.z);
+  const brand = brandBonus(self.buildingId, district?.id, ctx, self.level);
   const lv = levelMultiplier(self.level) * perkMultiplier(self, ctx);
+  const night = matchNightBoost(self.buildingId, ctx, self.level);
   return {
-    dollarsPerSec: def.dollarsPerSec * lv * Math.max(0.25, 1 + near + (district?.dollarsBonus ?? 0)),
-    fansPerSec: def.fansPerSec * lv * Math.max(0.25, 1 + near + (district?.fansBonus ?? 0)),
+    dollarsPerSec: def.dollarsPerSec * lv * Math.max(0.25, 1 + near + brand + (district?.dollarsBonus ?? 0)) * night,
+    fansPerSec: def.fansPerSec * lv * Math.max(0.25, 1 + near + brand + (district?.fansBonus ?? 0)),
     seats: (def.seats ?? 0) * levelMultiplier(self.level),
   };
 }
 
-const ctxKey = (c: CityContext) => `${c.titles ?? 0}|${c.matchNight ? 1 : 0}|${Object.values(c.album ?? {}).join(',')}`;
+const ctxKey = (c: CityContext) => `${c.titles ?? 0}|${c.matchNight ? 1 : 0}|${c.sponsor ?? ''}|${Object.values(c.album ?? {}).join(',')}`;
 
 /** Production de base de toute la ville ; mémorisée tant que les bâtiments, leurs niveaux et le contexte ne changent pas. */
 const memo = new WeakMap<readonly Footprint[], { length: number; levels: number; ctx: string; value: BuildingOutput }>();

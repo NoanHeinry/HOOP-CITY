@@ -49,19 +49,20 @@ export interface Draft {
 
 const ORIGINS = ['Lycée de', 'Académie de', 'Université de', 'Club de', 'Centre de formation de'];
 
-function gradeOf(rnd: () => number): Grade {
-  const r = rnd();
+/** Note d'un jeune ; le Centre de formation de la ville fait sortir de meilleurs profils. */
+function gradeOf(rnd: () => number, academy = false): Grade {
+  const r = academy ? rnd() * 0.8 : rnd();
   return r < 0.1 ? 'A+' : r < 0.35 ? 'A' : r < 0.7 ? 'B' : 'C';
 }
 
 /** Les jeunes de la draft : 19 à 21 ans, un peu sous le niveau de la ligue, avec un potentiel. */
-export function createDraft(s: Season, rnd: () => number, nextId: () => number): Draft {
+export function createDraft(s: Season, rnd: () => number, nextId: () => number, academy = false): Draft {
   const order = [...standings(s)].reverse();
   const level = TIER_LEVEL[s.tier] - 5;
   const pool: Player[] = [];
   for (let i = 0; i < POOL_SIZE; i++) {
     const p = generatePlayer(rnd, nextId(), level);
-    const grade = gradeOf(rnd);
+    const grade = gradeOf(rnd, academy);
     p.age = 19 + Math.floor(rnd() * 3);
     p.grade = grade;
     p.growth = GRADE_GROWTH[grade];

@@ -11,7 +11,7 @@ const SEEDS = [20261208, 7, 1234, 99, 555];
 const time = (t: number) => `${Math.floor(t / 3600)} h ${String(Math.floor((t % 3600) / 60)).padStart(2, '0')}`;
 const KEYS = ['Montée en Ligue régionale', 'Montée en Nationale B', 'Montée en Nationale A', 'Montée en Ligue Urbaine de Basket', 'Déménagement n° 1', 'Déménagement n° 3', 'Déménagement n° 5'];
 
-it('naïf contre malin', () => {
+it.skipIf(process.env.SIM_ONLY === 'ville')('naïf contre malin', () => {
   const lines = ['| Étape | Naïf (moyenne) | Malin (moyenne) | Écart |', '|---|---|---|---|'];
   const res = (['naif', 'malin'] as Strategy[]).map((s) => SEEDS.map((seed) => simulate(HOURS, 1, 10, undefined, s, seed)));
   for (const k of KEYS) {

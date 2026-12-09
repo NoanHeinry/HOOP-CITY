@@ -1,6 +1,11 @@
 import data from './buildings.json';
 
-export type BuildingId = 'playground' | 'snack' | 'shop' | 'bar' | 'gym' | 'radio' | 'training' | 'arena' | 'tree';
+export type BuildingId =
+  | 'playground' | 'snack' | 'shop' | 'bar' | 'gym' | 'radio' | 'training' | 'arena' | 'tree'
+  // Salles spécialisées (effet sur l'équipe)
+  | 'shooting' | 'weights' | 'video' | 'recovery' | 'academy'
+  // Boutiques de marques inventées
+  | 'balls' | 'street' | 'sneakers' | 'retro';
 
 export interface BuildingDef {
   id: BuildingId;
@@ -24,6 +29,14 @@ export interface BuildingDef {
   teamRating?: number;
   /** Bonus de voisinage : +x de production si un bâtiment de ce type touche celui-ci (0.2 = +20 %). */
   neighbors?: Partial<Record<BuildingId, number>>;
+  /** Famille dans le catalogue : salle d'entraînement ou boutique de marque. */
+  family?: 'salle' | 'boutique';
+  /** Boutique : type d'équipement vendu (« Baskets »...). */
+  goods?: string;
+  /** Boutique : avantage propre à la marque, en une phrase. */
+  perk?: string;
+  /** Salle : effet sur l'équipe, en une phrase (compte une seule fois, même avec plusieurs salles). */
+  team?: string;
   /** Noms du bâtiment à chaque étoile (★1 à ★4). */
   evolutions?: string[];
   /** Effet spécial débloqué à ★3. */

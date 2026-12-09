@@ -1,4 +1,6 @@
 import type { Game } from '../core/game';
+import { getBuilding } from '../data/buildings';
+import { ARENA_HOME_EDGE, BASE_HOME_EDGE, BRANDS, MATCH_NIGHT_BOOST, sessionDef, SPONSOR_PERK, type Session } from '../core/facilities';
 import { MAX_YEARS, preferredYears, trend } from '../core/contracts';
 import { overall, POSITION_NAMES, teamProfile, type Player } from '../core/players';
 import { clubLineup, clubStyle, fmt1, LEAGUES, perGame, winChance, type Club, type Season } from '../core/season';
@@ -140,16 +142,18 @@ export function styleChip(opp: Club): string {
   return `<span class="style-chip">${STYLE_ICON}Style : ${STYLE_NAMES[clubStyle(opp)].toLowerCase()}</span>`;
 }
 
-/** Ta note du match (tactique comprise), tes chances, et ce que donnerait le conseil. */
-export function matchOdds(g: Game, opp: Club, home: boolean): { rating: number; edge: number; p: number; tip: number | null } {
+/** Ta note du match (tactique et avantage du terrain compris), tes chances, et ce que donnerait le conseil. */
+export function matchOdds(g: Game, opp: Club, home: boolean): { rating: number; edge: number; court: number; p: number; tip: number | null } {
   const base = g.rating();
   const edge = g.tacticEdge().total;
+  const court = home ? g.homeEdge() - BASE_HOME_EDGE : 0;
   const a = g.advice();
   return {
-    rating: base + edge,
+    rating: base + edge + court,
     edge,
-    p: winChance(base + edge, opp.rating, home),
-    tip: a ? winChance(base + edge + a.gain, opp.rating, home) : null,
+    court,
+    p: winChance(base + edge + court, opp.rating, home),
+    tip: a ? winChance(base + edge + court + a.gain, opp.rating, home) : null,
   };
 }
 
@@ -256,4 +260,60 @@ export function renderContracts(g: Game, s: Season): string {
     <div class="ct-foot"><div><small>Après tes choix</small><b>${perMin(g, next)} / ${perMin(g, cap)} par minute</b>
       <div class="cap-bar" style="--cap:80%"><div class="cap-fill"><i style="width:${pct.toFixed(1)}%"></i></div><span class="tax"></span><span class="lim"></span></div></div>
       ${g.draftOpen() ? '<button class="cta" data-act="to-draft">Valider et passer à la draft</button>' : '<button class="cta" data-act="to-team">Valider</button>'}</div>`;
+}
+
+// ---------- Ville : ce que les bâtiments apportent à l'équipe ----------
+
+/** Séances, avantage du terrain et équipementier : une ligne sous la tactique. */
+export function cityRow(g: Game): string {
+  const sessions = g
+    .sessions()
+    .map(({ id, open }) => {
+      const d = sessionDef(id);
+      return open
+        ? `<span class="ok">${esc(d.name)}</span>`
+        : `<span class="off" title="Construis : ${esc(getBuilding(d.building!).name)}">${esc(d.name)} · ${esc(getBuilding(d.building!).name)}</span>`;
+    })
+    .join('');
+  const extra = g.has('recovery') ? '<span class="ok">+1 séance</span>' : '';
+  const edge = g.homeEdge();
+  const arena = g.has('arena');
+  const sponsor = g.sponsorOf();
+  const brands = BRANDS.map((b) => {
+    const owned = g.owned(b);
+    return `<button class="${b === g.state.sponsor ? 'on' : ''} ${owned ? '' : 'no'}" data-act="sponsor" data-b="${b}" title="${owned ? esc(SPONSOR_PERK[b]) : 'Construis une de ses boutiques pour la choisir'}">${esc(getBuilding(b).name)}</button>`;
+  }).join('');
+  const sponsorText = sponsor
+    ? `<b>${esc(getBuilding(sponsor).name)}</b> équipe tes joueurs : tes ${g.owned(sponsor) > 1 ? `${g.owned(sponsor)} boutiques` : 'boutique'} <b>+25 %</b> et <b>${esc(SPONSOR_PERK[sponsor])}</b>.${g.canChangeSponsor() ? '' : ' Prochain changement : saison suivante.'}`
+    : 'Choisis une marque dont tu as une boutique : ses boutiques gagnent <b>+25 %</b> et ton équipe un avantage. Un changement par saison.';
+  const night = g.state.matchNight ? `<b class="night-on">Soir de match jusqu'au prochain match (${Math.ceil(g.state.nextMatchIn)} s)</b>` : '';
+  return `<div class="tac-row city-row">
+      <div class="row-label"><span>Ville</span><small>Ce que tes bâtiments apportent à l'équipe</small></div>
+      <div class="tac-box city-box">
+        <div><h5>Séances</h5><div class="sess">${sessions}${extra}</div>
+          <p>Chaque salle de ta ville débloque une séance, à choisir dans la fiche d'un joueur.${g.has('academy') ? ' <b>Centre de formation</b> : meilleurs jeunes, +1 de progression avant 24 ans.' : ''}</p></div>
+        <div><h5>Avantage du terrain</h5>
+          <div class="home-edge"><b class="big">+${edge}</b><small>${arena ? `<b>Arena</b> : +${ARENA_HOME_EDGE} à domicile` : `Sans Arena : +${BASE_HOME_EDGE}. Avec : +${ARENA_HOME_EDGE}`}${sponsor === 'sneakers' ? ', +1 Semelle d’Or' : ''}.</small></div>
+          <p><b>Soir de match</b> : après une victoire à domicile, bars et boutiques ×${String(MATCH_NIGHT_BOOST).replace('.', ',')} jusqu'au match suivant (Semelle d'Or ×2). ${night}</p></div>
+        <div><h5>Équipementier</h5><div class="tseg brand-seg">${brands}</div><p>${sponsorText}</p></div>
+      </div>
+    </div>`;
+}
+
+/** Choix de la séance dans la fiche d'un joueur, puis le bouton pour l'entraîner. */
+export function sessionPicker(g: Game, p: Player, chosen: Session, cost: string): string {
+  const left = g.trainingsLeft(p);
+  if (left === 0) return `<button class="cta" disabled>Entraîné à fond cette saison</button>`;
+  const pick = g.sessionOpen(chosen) ? chosen : 'generale';
+  const buttons = g
+    .sessions()
+    .map(({ id, open }) => {
+      const d = sessionDef(id);
+      const where = d.building ? getBuilding(d.building).name : 'Toujours disponible';
+      return `<button class="${id === pick ? 'on' : ''} ${open ? '' : 'lock'}" data-act="session" data-s="${id}" ${open ? '' : 'disabled'} title="${open ? '' : `Construis : ${esc(where)}`}"><b>${esc(d.name)}</b><small>${esc(d.text)}</small><em>${open ? esc(where) : `À construire : ${esc(where)}`}</em></button>`;
+    })
+    .join('');
+  return `<div class="seances"><h6>Séance d'entraînement · ${left} / ${g.trainingsPerSeason()} restantes</h6>
+      <div class="seance-grid">${buttons}</div>
+      <button class="cta" data-act="train" data-id="${p.id}">Entraîner · ${esc(sessionDef(pick).name)} · ${cost}</button></div>`;
 }

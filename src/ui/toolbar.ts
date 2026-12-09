@@ -28,11 +28,13 @@ export interface ToolbarCallbacks {
   onShortcuts: () => void;
 }
 
-type Category = 'revenus' | 'fans' | 'bonus' | 'deco';
-const CATEGORY_LABEL: Record<Category, string> = { revenus: 'Revenus', fans: 'Fans', bonus: 'Bonus', deco: 'Déco' };
+type Category = 'revenus' | 'fans' | 'salles' | 'boutiques' | 'bonus' | 'deco';
+const CATEGORY_LABEL: Record<Category, string> = { revenus: 'Revenus', fans: 'Fans', salles: 'Salles', boutiques: 'Boutiques', bonus: 'Bonus', deco: 'Déco' };
 
 /** Familles d'un bâtiment, pour les filtres du catalogue (un bâtiment peut en avoir deux). */
 function categories(b: BuildingDef): Category[] {
+  if (b.family === 'salle') return ['salles'];
+  if (b.family === 'boutique') return ['boutiques'];
   if (b.productionBonus || b.teamRating) return ['bonus'];
   const c: Category[] = [];
   if (b.dollarsPerSec) c.push('revenus');
@@ -55,7 +57,9 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 /** Bons voisins d'un bâtiment, sur une ligne : « Arena +25 % · Gymnase +10 % ». */
 function neighborsLine(b: BuildingDef): string {
-  const list = Object.entries(b.neighbors ?? {}).map(([id, v]) => `${esc(BUILDINGS.find((x) => x.id === id)!.name)} +${Math.round((v as number) * 100)} %`);
+  // Une gêne (bonus négatif) s'affiche avec son signe : « Bar sportif −30 % ».
+  const pct = (v: number) => `${v < 0 ? '−' : '+'}${Math.abs(Math.round(v * 100))} %`;
+  const list = Object.entries(b.neighbors ?? {}).map(([id, v]) => `${esc(BUILDINGS.find((x) => x.id === id)!.name)} ${pct(v as number)}`);
   return list.length ? `<p class="nb"><b>Voisins</b> ${list.join(' · ')}</p>` : '';
 }
 
@@ -85,6 +89,7 @@ export class Toolbar {
            <div class="chip" title="Dollars"><i class="dot">${ICON.coins(15)}</i><b id="dollars">0</b><small id="dollarRate"></small></div>
            <div class="chip" title="Fans"><i class="dot">${ICON.fans(15)}</i><b id="fans">0</b><small id="fanRate"></small></div>
            <div class="chip" id="hype" title="Hype : bonus de production gagné par les victoires" hidden><i class="dot hot">${ICON.hype(15)}</i><b></b></div>
+           <div class="chip" id="night" title="Soir de match : après une victoire à domicile, bars et boutiques rapportent plus jusqu'au match suivant" hidden><i class="dot">${ICON.night(15)}</i><b>Soir de match</b><small></small></div>
          </div>
          <div class="hud-right">
            <button class="pill dark" data-act="franchise" title="Équipe, saison, recrutement, héritage (F)">${ICON.trophy(16)}<span class="faces" id="faces"></span><span id="teamLine">Franchise</span></button>
@@ -153,10 +158,12 @@ export class Toolbar {
       card.dataset.cat = categories(b).join(' ');
       card.innerHTML = `<div class="plate"><div class="art"></div><span class="owned"></span>${i < 9 ? `<kbd class="hot" title="Raccourci clavier">${i + 1}</kbd>` : ''}</div>
         <div class="bbody">
-          <span class="tag">${categories(b).map((c) => CATEGORY_LABEL[c]).join(' · ')}</span>
+          <span class="tag">${b.goods ? `Boutique · ${esc(b.goods)}` : b.family === 'salle' ? 'Salle' : categories(b).map((c) => CATEGORY_LABEL[c]).join(' · ')}</span>
           <h3>${esc(b.name)}</h3>
           <p>${esc(b.description)}</p>
           <ul class="perks">${perks(b).map(([v, l]) => `<li><b>${v}</b><small>${l}</small></li>`).join('')}</ul>
+          ${b.team ? `<p class="fx team"><b>Équipe</b>${esc(b.team)}</p>` : ''}
+          ${b.perk ? `<p class="fx brand"><b>Marque</b>${esc(b.perk)}</p>` : ''}
           ${neighborsLine(b)}
           <button class="cta buy" data-buy="${b.id}"></button>
         </div>`;
@@ -319,6 +326,9 @@ export class Toolbar {
     set('#fanRate', `+${formatNumber(r.fansPerSec)}/s`);
     this.q('#hype').hidden = st.hype < 0.005;
     set('#hype b', `+${Math.round(st.hype * 100)} %`);
+    this.q('#night').hidden = !st.matchNight;
+    // Le soir de match dure jusqu'au match suivant.
+    if (st.matchNight) set('#night small', `boutiques ×1,5 · ${Math.ceil(st.nextMatchIn)} s`);
     const s = st.season;
     set(
       '#teamLine',

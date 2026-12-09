@@ -107,13 +107,17 @@ function applyLook(id: TeamIdentity, done?: () => void): void {
 }
 
 let thumbsTimer = 0;
+// Les enseignes des boutiques attendent la police du jeu (une seconde et demie au plus).
+const fontReady = Promise.race([document.fonts.load('800 40px "Barlow Condensed"'), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
 /** Photos du catalogue refaites aux nouvelles couleurs. */
 function refreshThumbnails(): void {
   window.clearTimeout(thumbsTimer);
   thumbsTimer = window.setTimeout(() => {
-    const thumbs = renderThumbnails(BUILDINGS.map((b) => b.id));
-    toolbar.setThumbnails(thumbs);
-    buildingCard.setThumbnails(thumbs);
+    void fontReady.then(() => {
+      const thumbs = renderThumbnails(BUILDINGS.map((b) => b.id));
+      toolbar.setThumbnails(thumbs);
+      buildingCard.setThumbnails(thumbs);
+    });
   }, 50);
 }
 
@@ -408,7 +412,7 @@ function toggleDebug(): void {
 if (location.hash === '#debug') {
   toggleDebug();
   // Accès console pour tester : hoop.game, hoop.city, hoop.world.
-  Object.assign(window, { hoop: { get game() { return game; }, city, world, showCity, sound } });
+  Object.assign(window, { hoop: { get game() { return game; }, city, world, showCity, sound, renderThumbnails } });
 }
 
 showCity();

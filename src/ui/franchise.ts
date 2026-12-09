@@ -1,8 +1,9 @@
 import { BALANCE, evolutionName, getBuilding, STAR_BUILDINGS } from '../data/buildings';
+import { isBrand, isSession, type Session } from '../core/facilities';
 import { currentIdentity, teamName } from '../core/identity';
 import { albumBonus, MAX_ROSTER, TEAM_UNLOCK_FANS, type Game } from '../core/game';
 import { ACHIEVEMENT_BONUS, ACHIEVEMENTS, GROUP_NAMES, type AchievementGroup } from '../core/achievements';
-import { overall, POSITION_NAMES, POSITIONS, STAT_KEYS, teamProfile, TRAININGS_PER_SEASON, type Player, type StatKey } from '../core/players';
+import { overall, POSITION_NAMES, POSITIONS, STAT_KEYS, teamProfile, type Player, type StatKey } from '../core/players';
 import { UPGRADES } from '../core/prestige';
 import { fmt1, LEAGUES, perGame, pct, TEAM_NAME } from '../core/season';
 import { formatNumber } from '../utils/format';
@@ -13,7 +14,7 @@ import { draftedBy, myPickNumber, onTheClock, type Draft } from '../core/draft';
 import { badge } from './league';
 import { renderMatch, type MatchUi } from './matchView';
 import { currentRound, renderHistory, renderMatches, renderSeasonReport } from './seasonView';
-import { benchDeal, contractLine, dealTag, pctText, perMin, renderContracts, salaryRow, tacticRow } from './teamView';
+import { benchDeal, cityRow, contractLine, dealTag, pctText, perMin, renderContracts, salaryRow, sessionPicker, tacticRow } from './teamView';
 import { preferredYears } from '../core/contracts';
 import type { Dim, Tactic } from '../core/tactics';
 
@@ -42,6 +43,8 @@ export class FranchisePanel {
   private tab: Tab = 'equipe';
   private shownRevision = -1;
   private selected: number | null = null;
+  /** Séance d'entraînement choisie dans la fiche joueur. */
+  private session: Session = 'generale';
   /** Journée affichée dans l'onglet Matchs (null = la plus récente). */
   private round: number | null = null;
   /** Match ouvert (index dans les détails de la saison) et son onglet. */
@@ -262,8 +265,20 @@ export class FranchisePanel {
         this.match = null;
         this.redraw(true);
         return;
+      case 'session':
+        if (isSession(el?.dataset.s)) this.session = el.dataset.s;
+        break;
+      case 'sponsor': {
+        const b = el?.dataset.b;
+        if (!isBrand(b)) break;
+        const r = g.setSponsor(b === g.state.sponsor ? null : b);
+        if (r === 'shop') this.toast('Construis d’abord une boutique de cette marque', 'bad');
+        if (r === 'season') this.toast('Un seul changement d’équipementier par saison', 'bad');
+        if (r === 'ok' && g.state.sponsor) this.toast(`${getBuilding(g.state.sponsor).name} devient ton équipementier`, 'good');
+        break;
+      }
       case 'train':
-        if (!g.train(id)) {
+        if (!g.train(id, g.sessionOpen(this.session) ? this.session : 'generale')) {
           const p = g.state.roster.find((x) => x.id === id);
           this.toast(p && g.trainingsLeft(p) === 0 ? 'Plus de séance pour ce joueur : attends la saison prochaine' : 'Pas assez de dollars pour cet entraînement', 'bad');
         }
@@ -444,9 +459,7 @@ export class FranchisePanel {
           ${this.seasonLine(sel.id)}
           <p class="fr-hint">Clique sur un autre joueur pour l'échanger avec ${esc(split(sel.name)[1])}.</p>
           <div class="det-actions">
-            ${g.trainingsLeft(sel) > 0
-              ? `<button class="cta" data-act="train" data-id="${sel.id}">Entraîner · ${formatNumber(g.trainCost(sel))} $ <small>${g.trainingsLeft(sel)}/${TRAININGS_PER_SEASON}</small></button>`
-              : `<button class="cta" disabled>Entraîné à fond cette saison</button>`}
+            ${sessionPicker(g, sel, this.session, `${formatNumber(g.trainCost(sel))} $`)}
             ${g.state.roster.length > 5 ? `<button class="pill" data-act="release" data-id="${sel.id}" title="Indemnité : la moitié du salaire qu’il reste à lui verser">Libérer${g.releaseCost(sel) ? ` · ${formatNumber(g.releaseCost(sel))} $` : ''}</button>` : ''}
             <button class="pill" data-act="deselect">Fermer</button>
           </div>
@@ -468,6 +481,7 @@ export class FranchisePanel {
       </div>
       <div class="bench-row"><div class="row-label"><span>Banc</span><small>${g.state.roster.length}/${MAX_ROSTER}</small></div><div class="benches">${benchHtml}</div></div>
       ${tacticRow(g, five)}
+      ${cityRow(g)}
       <div class="fr-bottom">
         <div class="overall">
           <h3>Note d'équipe</h3>

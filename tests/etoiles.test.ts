@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Game, albumBonus, multiplierOf } from '../src/core/game';
 import { levelMultiplier, neighborBonus, starsOf } from '../src/core/adjacency';
-import { BALANCE, evolutionName } from '../src/data/buildings';
+import { BALANCE, evolutionName, STAR_BUILDINGS, type BuildingId } from '../src/data/buildings';
 
 const rich = (g: Game) => {
   g.state.dollars = 1e15;
@@ -80,7 +80,8 @@ describe('étoiles des bâtiments', () => {
 
   it("l'album donne +10 % par colonne complète", () => {
     expect(albumBonus({})).toBe(0);
-    const all = { snack: 2, playground: 2, shop: 2, bar: 2, gym: 2, radio: 2, training: 2, arena: 1 } as const;
+    // Tous les types à ★2, sauf l'Arena à ★1 : une seule colonne complète.
+    const all: Partial<Record<BuildingId, number>> = Object.fromEntries(STAR_BUILDINGS().map((id) => [id, id === 'arena' ? 1 : 2]));
     expect(albumBonus(all)).toBeCloseTo(0.1);
     expect(albumBonus({ ...all, arena: 2 })).toBeCloseTo(0.2);
   });

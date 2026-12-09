@@ -1,12 +1,18 @@
 import { DEFAULT_IDENTITY, sanitizeIdentity, type TeamIdentity } from './identity';
 import { BALANCE, DISTRICTS, districtAt, evolutionName, getBuilding, getDistrict, STAR_BUILDINGS, type BuildingId, type DistrictId } from '../data/buildings';
-import { cityOutput, giverBonus, neighborBonus, nextStarLevel, outputOf, reaches, starsOf, type CityContext, type NeighborBonus } from './adjacency';
+import {
+  brandBonus, cityOutput, giverBonus, matchNightBoost, neighborBonus, nextStarLevel, outputOf, reaches, starsOf, type CityContext, type NeighborBonus,
+} from './adjacency';
+import {
+  ARENA_HOME_EDGE, BALLS_STAR_DISCOUNT, BASE_HOME_EDGE, isSession, RECOVERY_EXTRA_SESSIONS, sessionDef, SESSIONS, SPONSOR_HOME_EDGE, SPONSOR_TRAINING_DISCOUNT,
+  SPONSOR_WIN_DOLLARS, SPONSOR_WIN_FANS, VIDEO_TACTIC_BONUS, type BrandId, type Session,
+} from './facilities';
 import { formatNumber } from '../utils/format';
 import { ACHIEVEMENT_BONUS, ACHIEVEMENTS } from './achievements';
 import { createRandom } from '../utils/random';
 import { CityGrid, type Placement } from './grid';
 import { OBJECTIVES } from './objectives';
-import { age, generatePlayer, overall, POSITIONS, starters, teamRating, TIER_LEVEL, train, TRAININGS_PER_SEASON, type Player } from './players';
+import { age, generatePlayer, overall, POSITIONS, starters, teamRating, TIER_LEVEL, train, TRAININGS_PER_SEASON, type Player, type StatKey } from './players';
 import { emptyUpgrades, trophiesFor, UPGRADES, type UpgradeId, type Upgrades } from './prestige';
 import { bestAvailable, createDraft, myPickNumber, pickFor, runAiPicks, type Draft } from './draft';
 import { gameScore, playerOfGame, type BoxLine, type Lineup } from './match';
@@ -44,6 +50,9 @@ export interface GameState {
   freeAgents: Player[];
   /** Réglages tactiques de ton équipe. */
   tactic: Tactic;
+  /** Marque équipementier de l'équipe (null = aucune) et saison où elle a été choisie. */
+  sponsor: BrandId | null;
+  sponsorSeason: number;
   season: Season | null;
   /** Draft de fin de saison (gardée après coup pour voir les résultats). */
   draft: Draft | null;
@@ -91,7 +100,7 @@ export const FRENZY_SECONDS = 30;
 
 /** Contexte des effets d'étoiles et de l'album pour le calcul de la production. */
 export function contextOf(state: GameState): CityContext {
-  return { titles: state.stats?.titles ?? 0, matchNight: !!state.matchNight, album: state.album };
+  return { titles: state.stats?.titles ?? 0, matchNight: !!state.matchNight, album: state.album, sponsor: state.sponsor ?? null };
 }
 
 /** Bonus global de l'album : +10 % par colonne complète (tous les bâtiments à ★1, puis ★2…). */
@@ -258,6 +267,8 @@ export function newGameState(keep?: Pick<GameState, 'trophies' | 'upgrades' | 'r
     lineup: [],
     freeAgents: [],
     tactic: { ...DEFAULT_TACTIC },
+    sponsor: null,
+    sponsorSeason: 0,
     season: null,
     draft: null,
     tier: 0,
@@ -513,6 +524,12 @@ export class Game {
     return !!d && this.state.districts.includes(d.id);
   }
 
+  /** Bonus propre à la marque d'une boutique posée (Campus, titres, équipementier), et l'effet du soir de match. */
+  brandBonusOf(p: Placement): { bonus: number; night: number } {
+    const ctx = contextOf(this.state);
+    return { bonus: brandBonus(p.buildingId, districtAt(p.x, p.z)?.id, ctx, p.level), night: matchNightBoost(p.buildingId, ctx, p.level) };
+  }
+
   /** Bonus de voisinage actuel d'un bâtiment posé. */
   bonusOf(p: Placement): NeighborBonus {
     return neighborBonus(p, this.state.placements);
@@ -665,7 +682,7 @@ export class Game {
   applyOffline(seconds: number): { seconds: number; dollars: number; fans: number } {
     const cap = (OFFLINE_BASE_HOURS + 4 * this.state.upgrades.night) * 3600;
     const s = Math.max(0, Math.min(seconds, cap));
-    const r = ratesOf({ ...this.state, hype: 0 });
+    const r = ratesOf({ ...this.state, hype: 0, matchNight: false });
     const dollars = r.dollarsPerSec * s;
     const fans = r.fansPerSec * s;
     this.gain(dollars, fans);
@@ -742,14 +759,18 @@ export class Game {
   }
 
   trainCost(p: Player): number {
-    const discount = Math.max(0.4, 1 - 0.15 * this.trainingCenters());
+    const discount =
+      Math.max(0.4, 1 - 0.15 * this.trainingCenters()) *
+      (this.sponsorOf() === 'balls' ? SPONSOR_TRAINING_DISCOUNT : 1) *
+      // Méga Panier Percé (★3) : 10 % de moins.
+      (this.hasStar('balls', 3) ? BALLS_STAR_DISCOUNT : 1);
     // Plus cher en montant de ligue : l'argent y rentre aussi plus vite.
     return Math.ceil(15 * Math.pow(1.12, overall(p) - 30) * Math.pow(2, this.state.tier) * discount);
   }
 
-  /** Séances d'entraînement qui restent à ce joueur cette saison. */
-  trainingsLeft(p: Player): number {
-    return Math.max(0, TRAININGS_PER_SEASON + (this.hasStar('gym', 3) ? 1 : 0) - (p.trained ?? 0));
+  /** Séances par joueur et par saison : une de plus avec un Centre de récupération, une de plus avec un gymnase ★3. */
+  trainingsPerSeason(): number {
+    return TRAININGS_PER_SEASON + (this.has('recovery') ? RECOVERY_EXTRA_SESSIONS : 0) + (this.hasStar('gym', 3) ? 1 : 0);
   }
 
   /** Au moins un bâtiment de ce type a atteint ces étoiles dans la ville. */
@@ -757,18 +778,81 @@ export class Game {
     return this.state.placements.some((p) => p.buildingId === id && starsOf(p.level) >= stars);
   }
 
-  train(playerId: number): boolean {
+  /** Séances d'entraînement qui restent à ce joueur cette saison. */
+  trainingsLeft(p: Player): number {
+    return Math.max(0, this.trainingsPerSeason() - (p.trained ?? 0));
+  }
+
+  /** Séance débloquée par les salles de la ville (la générale l'est toujours). */
+  sessionOpen(id: Session): boolean {
+    const b = sessionDef(id).building;
+    return b === null || this.has(b);
+  }
+
+  sessions(): { id: Session; open: boolean }[] {
+    return SESSIONS.map((x) => ({ id: x.id, open: this.sessionOpen(x.id) }));
+  }
+
+  /** Points d'une séance : ceux de la salle, +1 sur sa caractéristique phare quand elle a ★3. */
+  sessionGains(id: Session): Partial<Record<StatKey, number>> {
+    const def = sessionDef(id);
+    const gains = { ...def.gains };
+    if (def.building && def.star && this.hasStar(def.building, 3)) gains[def.star] = (gains[def.star] ?? 0) + 1;
+    return gains;
+  }
+
+  /** Niveau d'une salle pour l'équipe : 0 absente, 1 posée, 2 à ★3. */
+  private care(id: BuildingId): number {
+    return this.hasStar(id, 3) ? 2 : this.has(id) ? 1 : 0;
+  }
+
+  train(playerId: number, session: Session = 'generale'): boolean {
     const p = this.state.roster.find((x) => x.id === playerId);
     if (!p || this.trainingsLeft(p) === 0) return false;
+    if (!isSession(session) || !this.sessionOpen(session)) return false;
     const cost = this.trainCost(p);
     if (this.state.dollars < cost) return false;
     this.state.dollars -= cost;
     p.trained = (p.trained ?? 0) + 1;
-    train(p, this.rnd());
+    train(p, this.rnd(), this.sessionGains(session));
     // Playground légendaire (★3) : les moins de 24 ans gagnent +1 de plus.
-    if (p.age < 24 && this.hasStar('playground', 3)) train(p, this.rnd(), 1);
+    if (p.age < 24 && this.hasStar('playground', 3)) train(p, this.rnd(), {}, 1);
     this.changed();
     return true;
+  }
+
+  // ---------- Ville et équipe ----------
+
+  /** La ville compte au moins un bâtiment de ce type. */
+  has(id: BuildingId): boolean {
+    return this.state.placements.some((p) => p.buildingId === id);
+  }
+
+  /** Équipementier en vigueur : il faut garder au moins une boutique de la marque. */
+  sponsorOf(): BrandId | null {
+    const b = this.state.sponsor;
+    return b && this.has(b) ? b : null;
+  }
+
+  /** On choisit l'équipementier une fois par saison (le premier choix est libre). */
+  canChangeSponsor(): boolean {
+    const n = this.state.season?.number ?? 0;
+    return !this.state.sponsor || this.state.sponsorSeason !== n;
+  }
+
+  setSponsor(brand: BrandId | null): 'ok' | 'shop' | 'season' {
+    if (brand === this.state.sponsor) return 'ok';
+    if (brand && !this.has(brand)) return 'shop';
+    if (!this.canChangeSponsor()) return 'season';
+    this.state.sponsor = brand;
+    this.state.sponsorSeason = this.state.season?.number ?? 0;
+    this.changed();
+    return 'ok';
+  }
+
+  /** Avantage du terrain de ton équipe : +3, +5 avec une Arena, +1 si Semelle d'Or t'équipe. */
+  homeEdge(): number {
+    return (this.has('arena') ? ARENA_HOME_EDGE : BASE_HOME_EDGE) + (this.sponsorOf() === 'sneakers' ? SPONSOR_HOME_EDGE : 0);
   }
 
   signCost(p: Player): number {
@@ -994,14 +1078,23 @@ export class Game {
     const m = Math.pow(3, this.state.tier) * (this.hasStar('arena', 3) ? 1.2 : 1);
     // Chaîne de la franchise (radio ★3) : +25 % de fans par match.
     const f = this.hasStar('radio', 3) ? 1.25 : 1;
-    return won ? { fans: 25 * m * f, dollars: 60 * m } : { fans: 6 * m * f, dollars: 10 * m };
+    const sponsor = this.sponsorOf();
+    const fans = sponsor === 'street' ? SPONSOR_WIN_FANS : 1;
+    const dollars = sponsor === 'retro' ? SPONSOR_WIN_DOLLARS : 1;
+    return won ? { fans: 25 * m * f * fans, dollars: 60 * m * dollars } : { fans: 6 * m * f, dollars: 10 * m };
   }
 
   /** Tes 5 titulaires puis ton banc, avec la note d'équipe (bonus des bâtiments compris). */
   lineup(): Lineup {
     const five = this.starters();
     const bench = this.state.roster.filter((p) => !five.includes(p)).sort((a, b) => overall(b) - overall(a));
-    return { players: [...five, ...bench], rating: this.rating(), tactic: this.state.tactic };
+    return {
+      players: [...five, ...bench],
+      rating: this.rating(),
+      tactic: this.state.tactic,
+      homeBonus: this.homeEdge() - BASE_HOME_EDGE,
+      tacticBonus: this.has('video') ? VIDEO_TACTIC_BONUS : 0,
+    };
   }
 
   playMatch(): void {
@@ -1112,7 +1205,7 @@ export class Game {
   }
 
   private openDraft(s: Season): void {
-    const d = createDraft(s, this.rnd(), () => this.state.nextPlayerId++);
+    const d = createDraft(s, this.rnd(), () => this.state.nextPlayerId++, this.has('academy'));
     runAiPicks(d, this.rnd());
     this.state.draft = d;
     this.events.push({ kind: 'draft', text: `La draft est ouverte : tu as le ${myPickNumber(d)}${myPickNumber(d) === 1 ? 'er' : 'e'} choix. Choisis ton jeune joueur dans Recrutement.` });
@@ -1196,8 +1289,9 @@ export class Game {
       }
     }
     const rnd = this.rnd();
+    const care = { recovery: this.care('recovery'), academy: this.care('academy') };
     for (const p of this.state.roster) {
-      age(p, rnd);
+      age(p, rnd, care);
       delete p.trained;
     }
     this.refreshFreeAgents();

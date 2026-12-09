@@ -1052,3 +1052,41 @@ h3.sec { margin: 4px 0 0; }
 .keys-group .to { font-size: 11px; color: var(--muted); }
 @media (max-width: 640px) { .keys-groups { grid-template-columns: 1fr; } }
 .bld-card .bact + .bact .pill { flex: 1 1 100%; }
+
+/* ---------- Salles spécialisées et boutiques de marques (jetons de theme.css) ---------- */
+.bbody p.fx { min-height: 0; display: flex; gap: 8px; align-items: baseline; padding: 6px 9px; background: color-mix(in srgb, var(--fam, var(--blue)) 9%, #fff); border-left: 3px solid var(--fam, var(--blue)); font-size: 12px; line-height: 1.35; color: var(--ink); }
+.bbody p.fx b { flex: none; font-family: var(--display); font-weight: 600; font-size: 11px; letter-spacing: 0.6px; text-transform: uppercase; color: var(--fam-d, var(--blue-d)); }
+.bld-card .bfx { display: flex; gap: 8px; align-items: baseline; margin: 2px 0 8px; padding: 6px 9px; background: color-mix(in srgb, var(--coral) 9%, #fff); border-left: 3px solid var(--coral); font-size: 12px; line-height: 1.35; color: var(--ink); }
+.bld-card .bfx b { flex: none; font-family: var(--display); font-weight: 600; font-size: 11px; text-transform: uppercase; color: var(--coral-d); }
+.bld-card .bfx.brand { background: color-mix(in srgb, var(--pink) 9%, #fff); border-left-color: var(--pink); }
+.bld-card .bfx.brand b { color: var(--pink-d); }
+.chip#night { --res: var(--pink); --res-d: var(--pink-d); }
+.chip#night b { font-size: 15px; }
+
+/* Ligne « Ville » de l'effectif : séances, avantage du terrain, équipementier */
+.city-box { grid-template-columns: 1.2fr 0.95fr 1.15fr; }
+.city-box h5 { margin: 0 0 8px; }
+.sess { display: flex; flex-wrap: wrap; gap: 4px; }
+.sess span { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; background: color-mix(in srgb, var(--coral) 10%, #fff); color: var(--coral-d); font-family: var(--display); font-size: 13px; clip-path: var(--bevel); }
+.sess span.off { background: var(--field); color: var(--muted); }
+.home-edge { display: flex; align-items: center; gap: 12px; }
+.home-edge .big { font-family: var(--poster); font-weight: 400; font-size: 42px; line-height: 1; color: var(--green-d); }
+.home-edge small { font-size: 12px; line-height: 1.35; color: var(--ink-2); }
+.brand-seg { flex-wrap: wrap; }
+.brand-seg button { font-size: 12px; }
+.brand-seg button.no { color: var(--line-strong); }
+.night-on { display: block; margin-top: 4px; color: var(--pink-d); }
+
+/* Choix de la séance dans la fiche joueur */
+.seances { flex: 1 1 100%; }
+.seances h6 { margin: 0 0 8px; font-size: 11px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
+.seance-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+.seance-grid button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; background: var(--field); text-align: left; color: var(--ink); clip-path: var(--bevel); }
+.seance-grid button:hover:not(:disabled) { background: var(--field-hover); }
+.seance-grid button b { font-family: var(--display); font-weight: 600; font-size: 16px; text-transform: uppercase; line-height: 1.05; }
+.seance-grid button small { font-size: 12px; color: var(--ink-2); }
+.seance-grid button em { font-style: normal; font-size: 10.5px; font-weight: 700; letter-spacing: 0.4px; color: var(--coral-d); text-transform: uppercase; }
+.seance-grid button.on { background: color-mix(in srgb, var(--blue) 10%, #fff); box-shadow: inset 0 -3px 0 var(--blue); }
+.seance-grid button.lock { cursor: not-allowed; }
+.seance-grid button.lock b, .seance-grid button.lock small, .seance-grid button.lock em { color: var(--muted); }
+@media (max-width: 900px) { .city-box { grid-template-columns: 1fr; } }

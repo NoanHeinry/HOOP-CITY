@@ -120,7 +120,12 @@ export class BuildingCard {
     for (const id of bonus.nuisances) chips.push(`<span class="nb bad">${esc(getBuilding(id).name)}</span>`);
     const wanted = Object.entries(def.neighbors ?? {}).filter(([, v]) => (v ?? 0) > 0).map(([k]) => k as BuildingId);
     const missing = wanted.filter((id) => !bonus.from.includes(id));
-    const near = `<div class="bnear"><p><b class="${bonus.bonus > 0 ? 'up' : bonus.bonus < 0 ? 'down' : ''}">${bonus.bonus >= 0 ? '+' : ''}${Math.round(bonus.bonus * 100)} %</b> voisinage${bonus.combo ? ` <span class="combo">Ensemble complet</span>` : ''}${d?.dollarsBonus && def.dollarsPerSec ? ` · ${esc(d.name)} +${Math.round(d.dollarsBonus * 100)} %` : ''}${d?.fansBonus && def.fansPerSec ? ` · ${esc(d.name)} +${Math.round(d.fansBonus * 100)} %` : ''}</p>${chips.length ? `<p>${chips.join('')}</p>` : ''}${
+    // Marques : Campus, titres, équipementier ; soir de match.
+    const brand = game.brandBonusOf(p);
+    const extra =
+      (brand.bonus > 0 ? ` · ${p.buildingId === game.sponsorOf() ? 'équipementier, ' : ''}marque +${Math.round(brand.bonus * 100)} %` : '') +
+      (brand.night > 1 ? ` · soir de match ×${String(brand.night).replace('.', ',')}` : '');
+    const near = `<div class="bnear"><p><b class="${bonus.bonus > 0 ? 'up' : bonus.bonus < 0 ? 'down' : ''}">${bonus.bonus >= 0 ? '+' : ''}${Math.round(bonus.bonus * 100)} %</b> voisinage${bonus.combo ? ` <span class="combo">Ensemble complet</span>` : ''}${d?.dollarsBonus && def.dollarsPerSec ? ` · ${esc(d.name)} +${Math.round(d.dollarsBonus * 100)} %` : ''}${d?.fansBonus && def.fansPerSec ? ` · ${esc(d.name)} +${Math.round(d.fansBonus * 100)} %` : ''}${extra}</p>${chips.length ? `<p>${chips.join('')}</p>` : ''}${
       missing.length && wanted.length > 1 ? `<p class="hint">Pour l'ensemble complet (+${Math.round(BALANCE.comboBonus * 100)} %), il manque : ${missing.map((id) => esc(getBuilding(id).name)).join(', ')}</p>` : ''
     }</div>`;
     const perk = def.starPerk ? `<p class="perk ${stars >= 3 ? 'on' : ''}">★★★ ${esc(def.starPerk)}</p>` : '';
@@ -145,9 +150,15 @@ export class BuildingCard {
         ${all.count > 1 ? `<button class="pill" data-a="all" ${money < Math.min(cost, all.cost) ? 'disabled' : ''} title="Améliore d'un niveau tous les bâtiments de ce type, tant que l'argent suit">Tous +1 (${all.count}) · ${formatNumber(all.cost)} $</button>` : ''}
       </div>`;
     }
+    const fx = def.team
+      ? `<p class="bfx"><b>Équipe</b>${esc(def.team)}${game.owned(def.id) > 1 ? ' (déjà actif : les suivantes rapportent des fans)' : ''}</p>`
+      : def.perk
+        ? `<p class="bfx brand"><b>Marque</b>${esc(def.perk)}</p>`
+        : '';
     return `${head}
       ${gauge}
       <ul class="bprod">${prod.join('')}</ul>
+      ${fx}
       ${near}
       ${perk}
       ${actions}`;

@@ -1,5 +1,6 @@
 import { newGameState, type GameState } from '../core/game';
 import { isTactic } from '../core/tactics';
+import { isBrand } from '../core/facilities';
 import { sanitizeIdentity } from '../core/identity';
 
 export const SAVE_VERSION = 4;
@@ -54,6 +55,9 @@ export function deserialize(text: string): GameState {
     roster: Array.isArray(s.roster) ? s.roster : [],
     freeAgents: Array.isArray(s.freeAgents) ? s.freeAgents : [],
     tactic: isTactic(s.tactic) ? s.tactic : { ...base.tactic },
+    sponsor: isBrand(s.sponsor) ? s.sponsor : null,
+    sponsorSeason: num(s.sponsorSeason, 0),
+    matchNight: s.matchNight === true,
     upgrades: { ...base.upgrades, ...s.upgrades },
     stats: { ...base.stats, ...s.stats },
     history: Array.isArray(s.history) ? s.history : [],
