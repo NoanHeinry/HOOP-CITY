@@ -362,7 +362,7 @@ export class World {
   }
 
   /** Appelé à chaque image : ne dessine que si la vue ou la ville a changé (ou si des animations tournent). */
-  render(now = performance.now()): void {
+  render(now = performance.now(), still = false): void {
     if (this.cycle && now - this.lastCycleStep > CYCLE_STEP_MS) {
       this.lastCycleStep = now;
       this.applyPreset(presetAt(this.dayTime() ?? 0));
@@ -371,7 +371,8 @@ export class World {
     if (moved) this.clampTarget();
     // Les animations tournent à 30 images/s en qualité basse, sans limite sinon.
     const maxFps = this.quality === 'low' ? 30 : 60;
-    const animFrame = this.animating && now - this.lastFrame >= 1000 / maxFps - 2;
+    // `still` : la ville est cachée (écran plein) ; on ne redessine que si c'est nécessaire (taille changée…).
+    const animFrame = !still && this.animating && now - this.lastFrame >= 1000 / maxFps - 2;
     if (!moved && !this.dirty && !animFrame) return;
     this.lastFrame = now;
     this.dirty = false;

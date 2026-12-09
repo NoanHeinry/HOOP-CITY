@@ -17,6 +17,7 @@ import { currentRound, renderHistory, renderMatches, renderSeasonReport } from '
 import { benchDeal, cityRow, contractLine, dealTag, pctText, perMin, renderContracts, salaryRow, sessionPicker, tacticRow } from './teamView';
 import { preferredYears } from '../core/contracts';
 import type { Dim, Tactic } from '../core/tactics';
+import { morph } from './morph';
 
 type Tab = 'equipe' | 'contrats' | 'matchs' | 'saison' | 'recrutement' | 'palmares' | 'heritage';
 
@@ -26,6 +27,11 @@ const RARITY_CLASS: Record<Player['rarity'], string> = { commun: 'commun', rare:
 
 const hex = (value: number | string) =>
   `<span class="hex"><svg viewBox="0 0 40 44" aria-hidden="true"><path d="M20 2l17 10v20L20 42 3 32V12z"/></svg><b>${value}</b></span>`;
+
+/** Change un texte seulement s'il a changé (évite un recalcul de mise en page toutes les 200 ms). */
+function setText(el: Element, text: string): void {
+  if (el.textContent !== text) el.textContent = text;
+}
 
 function split(name: string): [string, string] {
   const i = name.indexOf(' ');
@@ -52,6 +58,8 @@ export class FranchisePanel {
   private matchSeason = 0;
   private mui: MatchUi = { tab: 'resume', period: 0, filter: [0, 0] };
   private game: Game;
+  /** Sections repliables ouvertes dans l'Effectif (la tactique est ouverte au départ). */
+  private readonly folds = new Set<string>(['tactique']);
   private readonly onRelocate: () => void;
   /** Ouvre l'éditeur d'identité (clic sur le logo et le nom). */
   onEditIdentity?: () => void;
@@ -118,6 +126,25 @@ export class FranchisePanel {
         return;
       }
       this.act(t.dataset.act ?? '', Number(t.dataset.id), t);
+    });
+    // Sections repliables : on garde l'état ouvert / fermé d'un redessin à l'autre.
+    this.el.addEventListener(
+      'toggle',
+      (e) => {
+        const d = e.target as HTMLDetailsElement;
+        if (!d.dataset?.fold) return;
+        if (d.open) this.folds.add(d.dataset.fold);
+        else this.folds.delete(d.dataset.fold);
+      },
+      true,
+    );
+    // Échap ferme d'abord la fiche du joueur choisi.
+    this.el.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.selected !== null) {
+        this.selected = null;
+        this.redraw();
+        e.stopPropagation();
+      }
     });
     // Filtre par joueur de la carte des tirs.
     this.el.addEventListener('change', (e) => {
@@ -351,7 +378,7 @@ export class FranchisePanel {
       this.el.querySelector('.fr-crest')!.innerHTML = crest(40);
       this.el.querySelector('#frName')!.textContent = teamName(currentIdentity());
     }
-    this.el.querySelector('#frLeague')!.textContent = `${LEAGUES[g.state.tier]} · ${g.state.stats.wins} V – ${g.state.stats.losses} D`;
+    setText(this.el.querySelector('#frLeague')!, `${LEAGUES[g.state.tier]} · ${g.state.stats.wins} V – ${g.state.stats.losses} D`);
     if (!s) {
       this.timer.textContent = `Équipe fondée à ${TEAM_UNLOCK_FANS} fans`;
       playBtn.hidden = true;
@@ -377,9 +404,8 @@ export class FranchisePanel {
     if (dt && g.state.draft) dt.textContent = `${Math.max(0, Math.ceil(g.state.draft.timer))} s`;
     if (this.shownRevision === g.revision) return;
     this.shownRevision = g.revision;
-    const scroll = this.body.scrollTop;
-    this.body.innerHTML = this.render();
-    this.body.scrollTop = scroll;
+    // Mise à jour fine du DOM : pas de clignotement, le défilement et le survol restent en place.
+    morph(this.body, this.render());
   }
 
   private render(): string {
@@ -409,7 +435,7 @@ export class FranchisePanel {
   private bigCard(p: Player, opts: { team: boolean; pick?: boolean; footer?: string }): string {
     const [first, last] = split(p.name);
     const sel = this.selected === p.id ? ' selected' : '';
-    return `<div class="pcard r-${RARITY_CLASS[p.rarity]}${sel}" ${opts.pick ? `data-pick="${p.id}"` : ''}>
+    return `<div class="pcard r-${RARITY_CLASS[p.rarity]}${sel}" data-key="p${p.id}" ${opts.pick ? `data-pick="${p.id}"` : ''}>
       <div class="pc-frame">
         <div class="pc-bg"></div>
         ${hex(overall(p))}
@@ -426,7 +452,7 @@ export class FranchisePanel {
   private benchCard(p: Player): string {
     const [first, last] = split(p.name);
     const sel = this.selected === p.id ? ' selected' : '';
-    return `<div class="bench r-${RARITY_CLASS[p.rarity]}${sel}" data-pick="${p.id}">
+    return `<div class="bench r-${RARITY_CLASS[p.rarity]}${sel}" data-key="p${p.id}" data-pick="${p.id}">
       ${hex(overall(p))}<span class="bn-face">${avatar(p)}</span><span class="pc-pos">${p.position}</span>
       <div class="bn-name"><small>${esc(first)}</small><b>${esc(last)}</b></div>${p.salary !== undefined ? benchDeal(this.game, p) : crest(20)}
     </div>`;
@@ -454,6 +480,17 @@ export class FranchisePanel {
 
   // ---------- Onglets ----------
 
+  /** Section repliable de l'Effectif ; on se souvient de celles que le joueur a ouvertes ou fermées. */
+  private fold(id: string, title: string, note: string, body: string): string {
+    const open = this.folds.has(id);
+    return `<details class="ros-fold" data-fold="${id}"${open ? ' open' : ''}><summary><span>${title}</span>${note}<i class="chev" aria-hidden="true"></i></summary>${body}</details>`;
+  }
+
+  /**
+   * Effectif : un bandeau de synthèse, puis les cartes (titulaires et banc) à gauche
+   * et, à droite, la fiche du joueur choisi (ou les attributs d'équipe) qui reste visible.
+   * Tactique, ville et salaires détaillés sont dans des sections repliables en dessous.
+   */
   private renderTeam(): string {
     const g = this.game;
     const five = g.starters();
@@ -463,59 +500,67 @@ export class FranchisePanel {
     const rating = g.rating();
     const covered = new Set(five.map((p) => p.position)).size === 5;
     const sel = g.state.roster.find((p) => p.id === this.selected) ?? null;
+    if (!sel) this.selected = null;
+    const pay = g.payroll();
+    const cap = g.salaryCap();
+    const over = pay > cap + 1e-9;
+
+    const summary = `<div class="ros-sum">
+        <div class="rs-note"><div class="ring" style="--p:${Math.min(100, rating)}"><div><small>Note</small><b>${rating}</b></div></div>
+          <div class="rs-ad"><div><small>Attaque</small><b>${prof.off}</b></div><div><small>Défense</small><b>${prof.def}</b></div></div></div>
+        <div class="rs-cell"><small>Postes</small><b class="${covered ? 'ok' : 'warn'}">${covered ? '5/5 · +3' : 'Incomplets'}</b></div>
+        <div class="rs-cell"><small>Effectif</small><b>${g.state.roster.length}<span>/ ${MAX_ROSTER}</span></b></div>
+        <div class="rs-cell rs-pay${over ? ' over' : ''}"><small>Masse salariale</small><b>${perMin(g, pay)}<span>/min</span></b>
+          <i class="rs-bar"><i style="width:${Math.min(100, (pay / (cap / 0.8)) * 100).toFixed(1)}%"></i><em style="left:80%"></em></i>
+          <small class="sub">${over ? `Taxe de luxe : −${perMin(g, 2 * (pay - cap))}/min` : `Marge : ${perMin(g, cap - pay)}/min`}</small></div>
+        <button class="pill" data-act="auto" title="Le meilleur joueur à chaque poste">${ICON.trophy(14)} Composition auto</button>
+      </div>`;
 
     const slots = five
       .map((p, i) => {
         const off = p.position !== POSITIONS[i];
-        return `<div class="slot"><h4>${POSITIONS[i]}${off ? '<em title="Joue hors de son poste">!</em>' : ''}</h4>${this.bigCard(p, { team: true, pick: true, footer: p.salary !== undefined ? dealTag(g, p) : '' })}</div>`;
+        return `<div class="slot" data-key="slot-${i}"><h4>${POSITIONS[i]}${off ? '<em title="Joue hors de son poste : il joue moins bien">!</em>' : ''}</h4>${this.bigCard(p, { team: true, pick: true, footer: p.salary !== undefined ? dealTag(g, p) : '' })}</div>`;
       })
       .join('');
     const benchHtml = bench.length
       ? bench.map((p) => this.benchCard(p)).join('')
-      : `<p class="fr-hint">Banc vide : recrute des agents libres (jusqu'à ${MAX_ROSTER} joueurs).</p>`;
+      : `<p class="fr-hint ros-empty">Banc vide : recrute des agents libres dans l'onglet Recrutement (jusqu'à ${MAX_ROSTER} joueurs).</p>`;
 
+    const attrs = (keys: StatKey[]) => keys.map((k) => `<li><span>${STAT_LABEL[k]}</span><i style="--v:${prof.stats[k]}%"></i><b>${prof.stats[k]}</b></li>`).join('');
     const side = sel
-      ? `<div class="fr-detail r-${RARITY_CLASS[sel.rarity]}">
-          <div class="det-head"><span class="det-face r-${RARITY_CLASS[sel.rarity]}">${avatar(sel)}</span>${hex(overall(sel))}<div><small>${POSITION_NAMES[sel.position]} · ${sel.age} ans · ${sel.rarity}${sel.trait ? ` · ${esc(sel.trait)}` : ''}</small><h3>${esc(sel.name)}</h3></div></div>
+      ? `<aside class="ros-side fr-detail r-${RARITY_CLASS[sel.rarity]}" data-key="p${sel.id}">
+          <div class="det-head"><span class="det-face r-${RARITY_CLASS[sel.rarity]}">${avatar(sel)}</span>${hex(overall(sel))}<div><small>${POSITION_NAMES[sel.position]} · ${sel.age} ans · ${sel.rarity}${sel.trait ? ` · ${esc(sel.trait)}` : ''}</small><h3>${esc(sel.name)}</h3></div>
+            <button class="round small" data-act="deselect" aria-label="Fermer la fiche">${ICON.close(14)}</button></div>
           ${sel.salary !== undefined ? contractLine(g, sel) : ''}
           <ul class="bars">${this.statBars(sel)}</ul>
           ${this.seasonLine(sel.id)}
-          <p class="fr-hint">Clique sur un autre joueur pour l'échanger avec ${esc(split(sel.name)[1])}.</p>
-          <div class="det-actions">
-            ${sessionPicker(g, sel, this.session, `${formatNumber(g.trainCost(sel))} $`)}
-            ${g.state.roster.length > 5 ? `<button class="pill" data-act="release" data-id="${sel.id}" title="Indemnité : la moitié du salaire qu’il reste à lui verser">Libérer${g.releaseCost(sel) ? ` · ${formatNumber(g.releaseCost(sel))} $` : ''}</button>` : ''}
-            <button class="pill" data-act="deselect">Fermer</button>
-          </div>
-        </div>`
-      : `<div class="fr-attrs">
+          <p class="ros-swap">${ICON.edit(13)} Clique sur un autre joueur pour l'échanger avec ${esc(split(sel.name)[1])}.</p>
+          ${sessionPicker(g, sel, this.session, `${formatNumber(g.trainCost(sel))} $`)}
+          ${g.state.roster.length > 5 ? `<button class="pill ros-release" data-act="release" data-id="${sel.id}" title="Indemnité : la moitié du salaire qu’il reste à lui verser">Libérer${g.releaseCost(sel) ? ` · ${formatNumber(g.releaseCost(sel))} $` : ''}</button>` : ''}
+        </aside>`
+      : `<aside class="ros-side fr-attrs" data-key="team">
           <h3>Attributs d'équipe</h3>
-          <div class="attr-cols">
-            <div><h5>Attaque</h5><ul class="bars"><li><span>Tir</span><i style="--v:${prof.stats.tir}%"></i><b>${prof.stats.tir}</b></li><li><span>Passe</span><i style="--v:${prof.stats.passe}%"></i><b>${prof.stats.passe}</b></li></ul></div>
-            <div><h5>Défense</h5><ul class="bars"><li><span>Défense</span><i style="--v:${prof.stats.defense}%"></i><b>${prof.stats.defense}</b></li><li><span>Rebond</span><i style="--v:${prof.stats.rebond}%"></i><b>${prof.stats.rebond}</b></li></ul></div>
-            <div><h5>Physique</h5><ul class="bars"><li><span>Physique</span><i style="--v:${prof.stats.physique}%"></i><b>${prof.stats.physique}</b></li></ul>
-              <p class="fr-hint">${covered ? '5 postes couverts : +3' : 'Postes incomplets : pas de bonus'}${g.trainingCenters() ? ` · entraînement −${Math.min(60, 15 * g.trainingCenters())} %` : ''}</p></div>
-          </div>
-        </div>`;
+          <h5>Attaque</h5><ul class="bars">${attrs(['tir', 'passe'])}</ul>
+          <h5>Défense</h5><ul class="bars">${attrs(['defense', 'rebond'])}</ul>
+          <h5>Physique</h5><ul class="bars">${attrs(['physique'])}</ul>
+          <p class="fr-hint">${covered ? '5 postes couverts : +3 de note.' : 'Un joueur hors de son poste : pas de bonus de postes.'}${g.trainingCenters() ? ` Entraînement −${Math.min(60, 15 * g.trainingCenters())} %.` : ''}</p>
+          <p class="ros-tip">Clique sur un joueur pour voir sa fiche, l'entraîner ou l'échanger.</p>
+        </aside>`;
 
-    return `${salaryRow(g, five, bench)}
-      <div class="lineup">
-        <div class="row-label"><span>Titulaires</span><button class="pill small" data-act="auto" title="Le meilleur joueur à chaque poste">Auto</button></div>
-        <div class="starters">${slots}</div>
-      </div>
-      <div class="bench-row"><div class="row-label"><span>Banc</span><small>${g.state.roster.length}/${MAX_ROSTER}</small></div><div class="benches">${benchHtml}</div></div>
-      ${tacticRow(g, five)}
-      ${cityRow(g)}
-      <div class="fr-bottom">
-        <div class="overall">
-          <h3>Note d'équipe</h3>
-          <div class="ovr-row">
-            <div><small>Att</small><b>${prof.off}</b></div>
-            <div class="ring" style="--p:${Math.min(100, rating)}"><div><small>Note</small><b>${rating}</b></div></div>
-            <div><small>Déf</small><b>${prof.def}</b></div>
-          </div>
+    const tactic = tacticRow(g, five);
+    return `${summary}
+      <div class="ros${sel ? ' picking' : ''}">
+        <div class="ros-main">
+          <div class="ros-label"><span>Titulaires</span><small>Le 5 qui commence chaque match</small></div>
+          <div class="starters">${slots}</div>
+          <div class="ros-label"><span>Banc</span><small>${bench.length} remplaçant${bench.length > 1 ? 's' : ''} · ${g.state.roster.length}/${MAX_ROSTER} joueurs</small></div>
+          <div class="benches">${benchHtml}</div>
         </div>
         ${side}
-      </div>`;
+      </div>
+      ${this.fold('tactique', 'Tactique', '<small>Réglages pour le prochain match</small>', tactic)}
+      ${this.fold('ville', 'Ville', '<small>Ce que tes bâtiments apportent à l’équipe</small>', cityRow(g))}
+      ${this.fold('salaires', 'Salaires', `<small>${perMin(g, pay)}/min sur ${perMin(g, cap)} de plafond</small>`, salaryRow(g, five, bench))}`;
   }
 
   /** La draft, façon Parquet : ordre des choix à gauche, jeunes disponibles à droite. */
