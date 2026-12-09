@@ -28,7 +28,3 @@ npm run build    # version de production dans dist/
 - [ ] J3 : ville visuelle (quartiers, adjacence, animations)
 
 Mode debug : ajouter `#debug` à l'adresse, ou Maj + D.
-
-## Crédits
-
-- Personnages 3D : « Animated Characters Protagonists » de Kenney (www.kenney.nl), licence CC0. Fichiers dans `src/assets/characters/`.

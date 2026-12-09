@@ -5,11 +5,7 @@ import { LEAGUES, ME, myRank, standings, TEAM_NAME } from '../core/season';
 import { formatNumber } from '../utils/format';
 import { ICON } from './icons';
 import { crest, playerFigure } from './playerArt';
-import { renderPlayerPhotos } from '../render/players3d';
 
-/** Photos 3D des joueurs déjà rendues, par « id:équipe ». */
-const photos = new Map<string, string>();
-const pending = new Set<string>();
 
 type Tab = 'equipe' | 'saison' | 'recrutement' | 'heritage';
 
@@ -194,7 +190,6 @@ export class FranchisePanel {
     const scroll = this.body.scrollTop;
     this.body.innerHTML = this.render();
     this.body.scrollTop = scroll;
-    this.loadPhotos();
   }
 
   private render(): string {
@@ -220,39 +215,11 @@ export class FranchisePanel {
         ${hex(overall(p))}
         <span class="pc-rarity">${p.rarity}</span>
         ${p.trait ? `<span class="pc-trait">${esc(p.trait)}</span>` : ''}
-        <div class="pc-art">${this.photo(p, opts.team)}</div>
+        <div class="pc-art">${playerFigure(p, opts.team)}</div>
         <div class="pc-name"><span class="pc-pos">${p.position}</span><div><small>${esc(first)}</small><b>${esc(last)}</b></div>${crest(22, opts.team)}</div>
       </div>
       ${opts.footer ?? ''}
     </div>`;
-  }
-
-  /** Photo 3D du joueur si elle est prête ; sinon le dessin, et on lance le rendu en arrière-plan. */
-  private photo(p: Player, team: boolean): string {
-    const key = `${p.id}:${team ? 1 : 0}`;
-    const url = photos.get(key);
-    if (url) return `<img class="photo" src="${url}" alt="" draggable="false">`;
-    this.wanted.push({ player: p, team });
-    return playerFigure(p, team);
-  }
-
-  private wanted: { player: Player; team: boolean }[] = [];
-
-  /** Rend les photos manquantes par lots, puis redessine l'écran. */
-  private loadPhotos(): void {
-    const todo = this.wanted.filter(({ player, team }) => !pending.has(`${player.id}:${team ? 1 : 0}`));
-    this.wanted = [];
-    if (!todo.length) return;
-    for (const { player, team } of todo) pending.add(`${player.id}:${team ? 1 : 0}`);
-    renderPlayerPhotos(todo)
-      .then((m) => {
-        m.forEach((v, k) => photos.set(k, v));
-        this.redraw();
-      })
-      .catch((e) => {
-        // Le dessin vectoriel reste affiché.
-        console.warn('Photos 3D des joueurs indisponibles', e);
-      });
   }
 
   /** Carte horizontale compacte pour le banc. */
