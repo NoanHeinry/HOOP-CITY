@@ -379,12 +379,12 @@ export class Toolbar {
     }
   }
 
-  private achQueue: { name: string; text: string }[] = [];
+  private achQueue: { name: string; text: string; label: string }[] = [];
   private achBusy = false;
 
   /** Carte « Succès débloqué » en haut à droite ; plusieurs succès d'affilée passent l'un après l'autre. */
-  achievement(name: string, text: string, bonus: string): void {
-    this.achQueue.push({ name, text: `${text} · ${bonus}` });
+  achievement(name: string, text: string, bonus: string, label = 'Succès débloqué'): void {
+    this.achQueue.push({ name, text: `${text} · ${bonus}`, label });
     if (!this.achBusy) this.nextAchievement();
   }
 
@@ -397,7 +397,7 @@ export class Toolbar {
     this.achBusy = true;
     const el = document.createElement('div');
     el.className = 'ach-pop';
-    el.innerHTML = `<i>${ICON.trophy(20)}</i><div><small>Succès débloqué</small><b>${esc(next.name)}</b><span>${esc(next.text)}</span></div>`;
+    el.innerHTML = `<i>${ICON.trophy(20)}</i><div><small>${esc(next.label)}</small><b>${esc(next.name)}</b><span>${esc(next.text)}</span></div>`;
     this.root.appendChild(el);
     requestAnimationFrame(() => el.classList.add('show'));
     window.setTimeout(() => {
