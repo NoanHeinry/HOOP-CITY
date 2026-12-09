@@ -274,7 +274,16 @@ export class Toolbar {
     this.q('#hype').hidden = st.hype < 0.005;
     set('#hype b', `+${Math.round(st.hype * 100)} %`);
     const s = st.season;
-    set('#teamLine', !s ? 'Franchise' : s.phase === 'terminée' ? `Saison · ${Math.ceil(st.nextMatchIn)} s` : `Note ${game.rating()} · match ${Math.ceil(st.nextMatchIn)} s`);
+    set(
+      '#teamLine',
+      !s
+        ? 'Franchise'
+        : game.draftOpen()
+          ? `Draft ouverte · ${Math.ceil(st.draft!.timer)} s`
+          : s.phase === 'terminée'
+            ? `Saison · ${Math.ceil(st.nextMatchIn)} s`
+            : `Note ${game.rating()} · match ${Math.ceil(st.nextMatchIn)} s`,
+    );
     const faces = this.q('#faces');
     const five = game.starters();
     const ids = five.map((p) => `${p.id}${p.rarity}`).join();

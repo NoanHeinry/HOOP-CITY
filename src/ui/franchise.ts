@@ -6,6 +6,8 @@ import { formatNumber } from '../utils/format';
 import { ICON } from './icons';
 import { avatar } from './avatar';
 import { crest } from './playerArt';
+import { draftedBy, myPickNumber, onTheClock, type Draft } from '../core/draft';
+import { badge } from './league';
 import { renderMatch, type MatchUi } from './matchView';
 import { currentRound, renderHistory, renderMatches, renderSeasonReport } from './seasonView';
 
@@ -181,7 +183,26 @@ export class FranchisePanel {
         this.toggle(false);
         return;
       case 'play':
+        // Pendant la draft, le bouton mène au choix du jeune joueur.
+        if (g.draftOpen()) {
+          this.setTab('recrutement');
+          this.redraw(true);
+          return;
+        }
         g.playMatch();
+        break;
+      case 'draft': {
+        const r = g.draftPick(id);
+        if (r === 'full') this.toast(`Effectif complet (${MAX_ROSTER} joueurs max) : libère un joueur ou passe ton tour`, 'bad');
+        if (r === 'ok') {
+          const p = g.state.roster.at(-1);
+          this.toast(p ? `${p.name} rejoint les Hoopers !` : 'Draft terminée', 'good');
+        }
+        break;
+      }
+      case 'draft-pass':
+        g.draftPick(null);
+        this.toast('Tour passé', 'info');
         break;
       case 'auto':
         g.autoLineup();
@@ -242,9 +263,14 @@ export class FranchisePanel {
       playBtn.hidden = true;
     } else {
       playBtn.hidden = false;
-      const label = s.phase === 'terminée' ? 'Nouvelle saison' : s.phase === 'playoffs' ? (s.bracket?.semis.length ? 'Finale' : 'Demi-finales') : `Journée ${s.round + 1}/${s.rounds.length}`;
-      this.timer.textContent = `${label} · ${Math.max(0, Math.ceil(g.state.nextMatchIn))} s`;
+      const label = g.draftOpen() ? 'Draft' : s.phase === 'terminée' ? 'Nouvelle saison' : s.phase === 'playoffs' ? (s.bracket?.semis.length ? 'Finale' : 'Demi-finales') : `Journée ${s.round + 1}/${s.rounds.length}`;
+      const left = g.draftOpen() ? g.state.draft!.timer : g.state.nextMatchIn;
+      this.timer.textContent = `${label} · ${Math.max(0, Math.ceil(left))} s`;
+      playBtn.textContent = g.draftOpen() ? 'Choisir' : 'Jouer';
     }
+    this.el.querySelector('[data-tab=recrutement]')!.classList.toggle('alert', g.draftOpen());
+    const dt = this.el.querySelector('#draftTimer');
+    if (dt && g.state.draft) dt.textContent = `${Math.max(0, Math.ceil(g.state.draft.timer))} s`;
     if (this.shownRevision === g.revision) return;
     this.shownRevision = g.revision;
     const scroll = this.body.scrollTop;
@@ -383,8 +409,60 @@ export class FranchisePanel {
       </div>`;
   }
 
+  /** La draft, façon Parquet : ordre des choix à gauche, jeunes disponibles à droite. */
+  private renderDraft(d: Draft): string {
+    const g = this.game;
+    const clock = onTheClock(d);
+    const mine = myPickNumber(d);
+    const rows = d.order
+      .map((club, i) => {
+        const c = d.clubs[club];
+        const pick = d.picks[i];
+        const p = pick ? draftedBy(d, pick) : undefined;
+        const state = pick
+          ? p
+            ? `<div class="dr-player" title="${esc(p.origin ?? '')}"><b>${esc(p.name)}</b><small>${POSITION_NAMES[p.position]} · ${p.age} ans</small></div><span class="grade g-${(p.grade ?? 'C').replace('+', 'p')}">${p.grade}</span><b class="dr-ovr">${overall(p)}</b>`
+            : '<div class="dr-player"><small>Tour passé</small></div>'
+          : club === clock
+            ? `<div class="dr-player"><b class="now">${club === 0 ? 'À toi de choisir' : 'Choix en cours…'}</b></div>`
+            : '<div class="dr-player"><small>À venir</small></div>';
+        return `<li class="${club === 0 ? 'me' : ''}${club === clock ? ' clock' : ''}"><span class="dr-no">${i + 1}</span>${badge(c, club === 0, 26)}<span class="dr-club">${esc(c.nick)}<small>${c.rank}e de la saison</small></span>${state}</li>`;
+      })
+      .join('');
+    const pool = d.pool
+      .map((p) =>
+        this.bigCard(p, {
+          team: false,
+          footer: `<div class="prospect"><span class="grade g-${(p.grade ?? 'C').replace('+', 'p')}">Potentiel ${p.grade}</span><small>${p.age} ans · ${esc(p.origin ?? '')}</small></div><ul class="bars mini">${this.statBars(p)}</ul>${
+            clock === 0 ? `<button class="cta" data-act="draft" data-id="${p.id}">Choisir</button>` : ''
+          }`,
+        }),
+      )
+      .join('');
+    const open = !d.done;
+    return `<div class="page-head">
+        <div><small class="eyebrow">Fin de la saison ${d.season} · ${LEAGUES[d.tier]}</small><h2 class="giant">Draft</h2></div>
+        <div class="hero-kpis draft-kpis">
+          <div><small>Ton choix</small><b>${mine}<span>/ ${d.order.length}</span></b></div>
+          <div><small>Choix faits</small><b>${d.picks.length}<span>/ ${d.order.length}</span></b></div>
+          ${open ? `<div><small>Choix automatique dans</small><b id="draftTimer">${Math.ceil(d.timer)} s</b></div>` : ''}
+        </div>
+      </div>
+      <p class="fr-hint">${
+        open
+          ? `Les jeunes sont moins forts que tes titulaires, mais progressent vite jusqu'à 24 ans : potentiel A+ = +5 par saison, C = +2. Effectif : ${g.state.roster.length}/${MAX_ROSTER}. Sans choix de ta part, le meilleur jeune est pris pour toi.`
+          : 'La draft est terminée : la nouvelle saison commence bientôt.'
+      }</p>
+      <div class="draft ${open ? '' : 'done'}">
+        <section class="box draft-order"><h3>Ordre des choix</h3><ol>${rows}</ol>${clock === 0 ? '<button class="pill small" data-act="draft-pass">Passer mon tour</button>' : ''}</section>
+        ${open ? `<div class="market draft-pool">${pool}</div>` : ''}
+      </div>`;
+  }
+
   private renderMarket(): string {
     const g = this.game;
+    const d = g.state.draft;
+    const draft = d && (!d.done || d.season === g.state.season?.number) ? this.renderDraft(d) : '';
     const cards = g.state.freeAgents
       .map((p) =>
         this.bigCard(p, {
@@ -393,7 +471,7 @@ export class FranchisePanel {
         }),
       )
       .join('');
-    return `<div class="market-head"><div><h3>Agents libres</h3><p class="fr-hint">Effectif : ${g.state.roster.length}/${MAX_ROSTER}. Les nouveaux joueurs arrivent sur le banc.</p></div>
+    return `${draft}<div class="market-head"><div><h3>Agents libres</h3><p class="fr-hint">Effectif : ${g.state.roster.length}/${MAX_ROSTER}. Les nouveaux joueurs arrivent sur le banc.</p></div>
         <button class="pill dark" data-act="scout">Nouveaux agents · ${formatNumber(this.scoutCost())} $</button></div>
       <div class="market">${cards || '<p class="fr-hint">Plus personne cette saison.</p>'}</div>`;
   }

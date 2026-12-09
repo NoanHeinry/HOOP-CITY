@@ -5,6 +5,7 @@ import { CityGrid, type Placement } from './grid';
 import { OBJECTIVES } from './objectives';
 import { age, generatePlayer, overall, POSITIONS, starters, teamRating, TIER_LEVEL, train, type Player } from './players';
 import { emptyUpgrades, trophiesFor, UPGRADES, type UpgradeId, type Upgrades } from './prestige';
+import { bestAvailable, createDraft, myPickNumber, pickFor, runAiPicks, type Draft } from './draft';
 import { gameScore, playerOfGame, type BoxLine, type Lineup } from './match';
 import { AWARD_NAMES, createSeason, LEAGUES, ME, myRank, playNext, winner, type AwardKind, type Club, type GameRecord, type Season, type Stage } from './season';
 
@@ -14,7 +15,7 @@ export const GRID_SIZE = BALANCE.mapSize;
 export const TEAM_UNLOCK_FANS = 100;
 /** Secondes entre deux matchs. */
 export const MATCH_INTERVAL = 45;
-export const MAX_ROSTER = 8;
+export const MAX_ROSTER = 10;
 export const OFFLINE_BASE_HOURS = 8;
 
 /** Tout ce qui doit être sauvegardé. */
@@ -35,6 +36,8 @@ export interface GameState {
   lineup: number[];
   freeAgents: Player[];
   season: Season | null;
+  /** Draft de fin de saison (gardée après coup pour voir les résultats). */
+  draft: Draft | null;
   tier: number;
   nextMatchIn: number;
   /** Bonus de production temporaire gagné par les victoires (0,2 = +20 %). */
@@ -84,6 +87,8 @@ export interface SeasonSummary {
   awards: { kind: AwardKind; name: string; abbr: string; color: string; mine: boolean; line: string }[];
   /** Ton meilleur joueur de la saison. */
   best: { name: string; line: string } | null;
+  /** Ton choix de draft à la fin de cette saison. */
+  pick?: { no: number; name: string; grade: string } | null;
 }
 
 /** Ce que la carte « après-match » affiche. */
@@ -105,6 +110,7 @@ export interface MatchReport {
 export type GameEvent =
   | { kind: 'match'; report: MatchReport; rewardFans: number; rewardDollars: number }
   | { kind: 'season'; text: string }
+  | { kind: 'draft'; text: string }
   | { kind: 'objective'; text: string; reward: number }
   | { kind: 'team'; text: string };
 
@@ -172,6 +178,7 @@ export function newGameState(keep?: Pick<GameState, 'trophies' | 'upgrades' | 'r
     lineup: [],
     freeAgents: [],
     season: null,
+    draft: null,
     tier: 0,
     nextMatchIn: MATCH_INTERVAL,
     hype: 0,
@@ -341,6 +348,11 @@ export class Game {
     // La hype retombe doucement (-1 % de bonus toutes les 6 s).
     if (this.state.hype > 0) this.state.hype = Math.max(0, this.state.hype - dt / 600);
     if (!this.teamFounded() && this.state.fans >= TEAM_UNLOCK_FANS) this.foundTeam();
+    const d = this.state.draft;
+    if (d && !d.done) {
+      d.timer -= dt;
+      if (d.timer <= 0) this.autoDraft();
+    }
     if (this.state.season) {
       this.state.nextMatchIn -= dt;
       if (this.state.nextMatchIn <= 0) this.playMatch();
@@ -493,6 +505,11 @@ export class Game {
     if (!s) return;
     this.state.nextMatchIn = MATCH_INTERVAL;
     if (s.phase === 'terminée') {
+      // La nouvelle saison attend la fin de la draft.
+      if (this.draftOpen()) {
+        this.state.nextMatchIn = Math.max(1, this.state.draft!.timer + 1);
+        return;
+      }
       this.endSeason();
       return;
     }
@@ -510,6 +527,7 @@ export class Game {
             : `Éliminé en ${stage}.`;
       this.events.push({ kind: 'season', text });
       this.state.nextMatchIn = MATCH_INTERVAL / 3;
+      this.openDraft(s);
     } else if (wasRegular && s.phase === 'playoffs') {
       this.events.push({ kind: 'season', text: `Qualifié pour les playoffs (${myRank(s)}e) !` });
     }
@@ -580,6 +598,43 @@ export class Game {
     return b.final !== null && (s.games[b.final].home === ME || s.games[b.final].away === ME) ? 'finale' : 'demi-finale';
   }
 
+  // ---------- Draft ----------
+
+  draftOpen(): boolean {
+    return !!this.state.draft && !this.state.draft.done;
+  }
+
+  private openDraft(s: Season): void {
+    const d = createDraft(s, this.rnd(), () => this.state.nextPlayerId++);
+    runAiPicks(d, this.rnd());
+    this.state.draft = d;
+    this.events.push({ kind: 'draft', text: `La draft est ouverte : tu as le ${myPickNumber(d)}${myPickNumber(d) === 1 ? 'er' : 'e'} choix. Choisis ton jeune joueur dans Recrutement.` });
+  }
+
+  /** Ton choix de draft (null = passer ton tour). */
+  draftPick(playerId: number | null): 'ok' | 'full' | 'missing' | 'closed' {
+    const d = this.state.draft;
+    if (!d || d.done) return 'closed';
+    if (playerId !== null && this.state.roster.length >= MAX_ROSTER) return 'full';
+    const p = pickFor(d, playerId);
+    if (playerId !== null && !p) return 'missing';
+    if (p) this.state.roster.push(p);
+    runAiPicks(d, this.rnd());
+    // La nouvelle saison démarre peu après.
+    this.state.nextMatchIn = Math.min(this.state.nextMatchIn, 8);
+    this.changed();
+    return 'ok';
+  }
+
+  /** Temps écoulé : le meilleur jeune disponible, ou on passe si l'effectif est complet. */
+  private autoDraft(): void {
+    const d = this.state.draft!;
+    const full = this.state.roster.length >= MAX_ROSTER;
+    const p = full ? null : bestAvailable(d);
+    this.draftPick(p?.id ?? null);
+    this.events.push({ kind: 'draft', text: p ? `Draft : ${p.name} (potentiel ${p.grade}) choisi automatiquement.` : 'Draft : effectif complet, ton tour est passé.' });
+  }
+
   private summarize(s: Season): SeasonSummary {
     const champ = s.clubs[s.champion ?? 0];
     const fin = s.bracket?.final != null ? s.games[s.bracket.final] : null;
@@ -600,6 +655,12 @@ export class Game {
         const c = s.clubs[e.club];
         return { kind: a.kind, name: e.name, abbr: c.abbr, color: c.color, mine: e.club === ME, line: e.line };
       }),
+      pick: (() => {
+        const d = this.state.draft;
+        const mine = d && d.season === s.number ? d.picks.find((x) => x.club === ME) : null;
+        const p = mine && mine.player !== null ? d!.drafted.find((x) => x.id === mine.player) : null;
+        return mine ? (p ? { no: mine.no, name: p.name, grade: p.grade ?? 'C' } : null) : undefined;
+      })(),
       best: best ? { name: best.name, line: `${f1(best.pts / best.gp)} pts · ${f1(best.reb / best.gp)} reb · ${f1(best.ast / best.gp)} pd` } : null,
     };
   }

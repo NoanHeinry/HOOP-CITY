@@ -105,6 +105,7 @@ describe('palmarès dans le jeu', () => {
     const ev = g.events.find((e) => e.kind === 'match');
     expect(ev && ev.kind === 'match' && ev.report.potm.pts).toBeGreaterThanOrEqual(0);
     for (let i = 0; i < 20 && g.state.season!.phase !== 'terminée'; i++) g.playMatch();
+    g.draftPick(g.state.draft!.pool[0].id);
     g.playMatch();
     expect(g.state.history).toHaveLength(1);
     expect(g.state.history[0].awards.length).toBeGreaterThan(0);

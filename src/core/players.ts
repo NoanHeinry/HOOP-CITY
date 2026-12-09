@@ -18,6 +18,11 @@ export interface Player {
   rarity: Rarity;
   trait: string | null;
   stats: Record<StatKey, number>;
+  /** Jeunes de la draft : potentiel, progression par saison jusqu'à 24 ans, provenance. */
+  grade?: 'A+' | 'A' | 'B' | 'C';
+  growth?: number;
+  origin?: string;
+  drafted?: { season: number; pick: number };
 }
 
 const RARITIES: { rarity: Rarity; chance: number; bonus: number }[] = [
@@ -116,7 +121,7 @@ export function train(p: Player, rnd: () => number): void {
 /** Vieillissement en fin de saison : les jeunes progressent, les plus de 31 ans déclinent. */
 export function age(p: Player, rnd: () => number): void {
   p.age += 1;
-  const delta = p.age <= 24 ? 2 : p.age <= 30 ? 0 : -2;
+  const delta = p.age <= 24 ? (p.growth ?? 2) : p.age <= 30 ? 0 : -2;
   if (delta === 0) return;
   for (const k of STAT_KEYS) if (rnd() < 0.6) p.stats[k] = clamp(p.stats[k] + delta);
 }
