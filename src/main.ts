@@ -12,13 +12,14 @@ import './theme.css';
 import { Sound } from './audio/sound';
 import { ACHIEVEMENT_BONUS } from './core/achievements';
 import { Game } from './core/game';
-import { BUILDINGS, getBuilding, getDistrict } from './data/buildings';
+import { BUILDINGS, districtAt, getBuilding, getDistrict, type DistrictId } from './data/buildings';
 import { CityView } from './render/cityView';
 import { World, type Quality } from './render/scene';
 import { renderThumbnails } from './render/thumbnails';
 import { clearLocal, exportSave, importSave, loadLocal, saveLocal } from './save/save';
 import { BuildingCard } from './ui/buildingCard';
 import { DistrictTags } from './ui/districts';
+import { ShortcutHelp } from './ui/shortcuts';
 import { FranchisePanel } from './ui/franchise';
 import { MatchCard } from './ui/matchCard';
 import { Toolbar, type Tool } from './ui/toolbar';
@@ -152,6 +153,7 @@ const toolbar = new Toolbar(app, {
   onFranchise: () => franchise.toggle(),
   onTutorial: () => tutorial.restart(),
   onFeedback: () => feedback.open(),
+  onShortcuts: () => shortcutHelp.toggle(true),
   sfx: sound.sfxOn,
   onSfx: (on) => sound.setSfx(on),
   music: sound.musicOn,
@@ -345,7 +347,7 @@ function refreshHover(): void {
     const show = over ?? open;
     if (show) city.showHighlight(show.x, show.z, show.size, false);
     else city.hideHighlight();
-    canvas.style.cursor = over ? 'pointer' : '';
+    canvas.style.cursor = over || (cell && lockedDistrictAt(cell.cellX, cell.cellZ)) ? 'pointer' : '';
     return;
   }
   canvas.style.cursor = '';
@@ -402,12 +404,22 @@ function showBonus(pv: ReturnType<Game['preview']> | null, x: number, z: number,
   bonusTip.style.transform = `translate(${((p.x + 1) / 2) * rect.width}px, ${((1 - p.y) / 2) * rect.height}px) translate(-50%, -100%)`;
 }
 
+/** Quartier encore fermé sous une case, ou null. */
+function lockedDistrictAt(x: number, z: number): DistrictId | null {
+  const d = districtAt(x, z);
+  return d && !game.state.districts.includes(d.id) ? d.id : null;
+}
+
 function act(): void {
   if (tool === null) {
     const cell = city.pick(pointer, world.camera, 1);
     const target = cell ? game.grid.at(cell.cellX, cell.cellZ) : null;
     if (target && target.id !== buildingCard.placement?.id) openBuilding(target.id);
     else closeBuilding();
+    // Terrain d'un quartier fermé : son étiquette (conditions, bouton Débloquer) s'affiche.
+    const locked = !target && cell ? lockedDistrictAt(cell.cellX, cell.cellZ) : null;
+    if (locked) districtTags.show(locked);
+    else districtTags.hide();
     return;
   }
   if (tool === 'demolish') {
@@ -436,7 +448,9 @@ function act(): void {
       sound.play('error');
     } else if (res.reason === 'space') {
       sound.play('error');
-      toolbar.toast(game.isBuildable(cell.cellX, cell.cellZ) ? 'Pas assez de place ici' : 'Ce quartier est encore fermé', 'bad');
+      const locked = lockedDistrictAt(cell.cellX, cell.cellZ);
+      if (locked) districtTags.show(locked);
+      toolbar.toast(locked || !game.isBuildable(cell.cellX, cell.cellZ) ? 'Ce quartier est encore fermé' : 'Pas assez de place ici', 'bad');
     }
   }
   toolbar.refresh(game);
@@ -463,20 +477,129 @@ canvas.addEventListener('pointerup', (e) => {
   downAt = null;
 });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+// ---------- Raccourcis clavier (liste complète dans src/ui/shortcuts.ts, aide avec H) ----------
+const shortcutHelp = new ShortcutHelp(app);
+/** Touches de déplacement de la vue tenues enfoncées (e.code : marche en AZERTY comme en QWERTY). */
+const PAN_KEYS: Record<string, [number, number]> = {
+  KeyW: [0, 1], ArrowUp: [0, 1],
+  KeyS: [0, -1], ArrowDown: [0, -1],
+  KeyA: [-1, 0], ArrowLeft: [-1, 0],
+  KeyD: [1, 0], ArrowRight: [1, 0],
+};
+const held = new Set<string>();
+
+/** Ferme la fenêtre du dessus ; renvoie false s'il n'y avait rien à fermer. */
+function closeTop(): boolean {
+  if (shortcutHelp.open) shortcutHelp.toggle(false);
+  else if (franchise.open) franchise.toggle(false);
+  else if (toolbar.catalogOpen) toolbar.toggleCatalog(false);
+  else if (tool !== null) toolbar.select(null);
+  else if (buildingCard.open) closeBuilding();
+  else if (districtTags.open) districtTags.hide();
+  else return false;
+  return true;
+}
+
 window.addEventListener('keydown', (e) => {
-  if ((e.target as HTMLElement).closest?.('textarea, input')) return;
-  if (e.key === 'r' || e.key === 'R') {
-    rotation = (rotation + 1) % 4;
-    refreshHover();
+  const el = e.target as HTMLElement;
+  if (el.closest?.('textarea, input, select') || document.querySelector('dialog[open]')) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'D' && e.shiftKey) {
+    toggleDebug();
+    return;
   }
   if (e.key === 'Escape') {
-    closeBuilding();
-    toolbar.select(null);
-    toolbar.toggleTray(false);
-    franchise.toggle(false);
+    toolbar.toggleMenu(false);
+    closeTop();
+    return;
   }
-  if (e.key === 'D' && e.shiftKey) toggleDebug();
+  if (e.key === 'h' || e.key === 'H' || e.key === '?') {
+    shortcutHelp.toggle();
+    return;
+  }
+  // Fenêtre d'aide ouverte : les autres touches ne font rien derrière.
+  if (shortcutHelp.open) return;
+
+  if (franchise.open) {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      franchise.cycleTab(e.key === 'ArrowRight' ? 1 : -1);
+      e.preventDefault();
+    } else if (e.key === 'j' || e.key === 'J') franchise.playNext();
+    else if (e.key === 'f' || e.key === 'F') franchise.toggle(false);
+    return;
+  }
+
+  if (PAN_KEYS[e.code]) {
+    held.add(e.code);
+    e.preventDefault();
+    return;
+  }
+  const digit = /^(Digit|Numpad)([1-9])$/.exec(e.code);
+  if (digit) {
+    const b = BUILDINGS[Number(digit[2]) - 1];
+    if (!b) return;
+    if (!game.isUnlocked(b.id)) {
+      toolbar.toast(`${b.name} : débloqué à ${formatNumber(b.unlockFans)} fans`, 'bad');
+      sound.play('error');
+      return;
+    }
+    toolbar.toggleCatalog(false);
+    toolbar.select(tool === b.id ? null : b.id);
+    return;
+  }
+  switch (e.key.toLowerCase()) {
+    case 'b':
+      toolbar.toggleCatalog();
+      break;
+    case 'r':
+      rotation = (rotation + 1) % 4;
+      refreshHover();
+      break;
+    case 'x':
+      toolbar.toggleCatalog(false);
+      toolbar.select(tool === 'demolish' ? null : 'demolish');
+      break;
+    case 'f':
+      toolbar.toggleCatalog(false);
+      franchise.toggle(true);
+      break;
+    case 'm':
+      toolbar.toggleMenu();
+      break;
+    case 'c': {
+      const c = city.districtCenter('centre');
+      world.focus(c.x, c.z);
+      break;
+    }
+    case 'u':
+      buildingCard.el.querySelector<HTMLButtonElement>(`[data-a=${e.shiftKey ? 'all' : 'one'}]:not(:disabled)`)?.click();
+      break;
+    case '+':
+    case '=':
+      world.zoomBy(1.15);
+      break;
+    case '-':
+    case '_':
+      world.zoomBy(1 / 1.15);
+      break;
+  }
 });
+window.addEventListener('keyup', (e) => held.delete(e.code));
+window.addEventListener('blur', () => held.clear());
+
+/** Déplace la vue tant qu'une touche de direction est tenue (appelé à chaque image). */
+function panWithKeys(dt: number): void {
+  if (!held.size || franchise.open || shortcutHelp.open) return;
+  let right = 0;
+  let forward = 0;
+  held.forEach((code) => {
+    right += PAN_KEYS[code][0];
+    forward += PAN_KEYS[code][1];
+  });
+  if (!right && !forward) return;
+  const speed = 22 * dt; // unités 3D par seconde, à zoom 1
+  world.pan(right * speed, forward * speed);
+}
 world.controls.addEventListener('change', refreshHover);
 window.addEventListener('beforeunload', save);
 document.addEventListener('visibilitychange', () => {
@@ -489,6 +612,7 @@ let acc = 0;
 let uiAcc = 0;
 function loop(now: number): void {
   // Pas de temps fixe : la simulation ne dépend pas du nombre d'images par seconde.
+  const frameDt = Math.min((now - last) / 1000, 0.1);
   acc += Math.min((now - last) / 1000, 1) * speed;
   uiAcc += now - last;
   last = now;
@@ -506,6 +630,7 @@ function loop(now: number): void {
     tutorial.update({ game, tool, catalogOpen: toolbar.catalogOpen, franchiseOpen: franchise.open, cardOpen: buildingCard.open });
     uiAcc = 0;
   }
+  panWithKeys(frameDt);
   city.update(now);
   world.render(now);
   districtTags.place(world.camera, app.clientWidth, app.clientHeight);
