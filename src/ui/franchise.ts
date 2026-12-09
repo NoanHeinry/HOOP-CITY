@@ -63,6 +63,8 @@ export class FranchisePanel {
   private readonly onRelocate: () => void;
   /** Ouvre l'éditeur d'identité (clic sur le logo et le nom). */
   onEditIdentity?: () => void;
+  /** Ouvre l'avant-match (boutons « Jouer »). */
+  onPlay?: () => void;
   private shownIdentity = '';
   private readonly toast: (text: string, kind?: 'info' | 'bad' | 'good') => void;
 
@@ -285,8 +287,8 @@ export class FranchisePanel {
           this.toast(`La saison ${g.state.season?.number ?? ''} commence !`, 'good');
           break;
         }
-        g.playMatch();
-        break;
+        this.onPlay?.();
+        return;
       case 'draft': {
         const r = g.draftPick(id);
         if (r === 'full') this.toast(`Effectif complet (${MAX_ROSTER} joueurs max) : libère un joueur ou passe ton tour`, 'bad');
@@ -387,10 +389,12 @@ export class FranchisePanel {
       const label = g.draftOpen() ? 'Draft' : s.phase === 'terminée' ? 'Nouvelle saison' : s.phase === 'playoffs' ? (s.bracket?.semis.length ? 'Finale' : 'Demi-finales') : `Journée ${s.round + 1}/${s.rounds.length}`;
       const left = g.draftOpen() ? g.state.draft!.timer : g.state.nextMatchIn;
       const step = g.offseasonStep();
+      const ready = !g.draftOpen() && g.matchReady();
       // Première intersaison : pas de compte à rebours, le jeu attend tes choix.
       this.timer.textContent = g.guidedOffseason()
         ? step === 'contracts' ? 'Intersaison · contrats à décider' : step === 'draft' ? 'Intersaison · à toi de choisir' : 'Intersaison · tout est prêt'
-        : `${label} · ${Math.max(0, Math.ceil(left))} s`;
+        : g.state.identity === null ? `${label} · crée ton équipe` : ready ? `${label} · match prêt` : `${label} · ${Math.max(0, Math.ceil(left))} s`;
+      playBtn.classList.toggle('ready', ready);
       playBtn.textContent = step === 'contracts' ? 'Contrats' : g.draftOpen() ? 'Choisir' : step === 'launch' ? `Lancer la saison ${s.number + 1}` : 'Jouer';
     }
     this.el.querySelector('[data-tab=recrutement]')!.classList.toggle('alert', g.draftOpen());

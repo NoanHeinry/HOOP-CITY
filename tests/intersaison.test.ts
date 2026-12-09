@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { Game, MATCH_INTERVAL, TEAM_UNLOCK_FANS } from '../src/core/game';
 import { DRAFT_SECONDS } from '../src/core/draft';
+import { DEFAULT_IDENTITY } from '../src/core/identity';
 
 function gameAtSeasonEnd(expiring = false): Game {
   const g = new Game();
   g.state.fans = TEAM_UNLOCK_FANS;
   g.tick(0.1);
+  // Les matchs ne se jouent qu'une fois l'équipe créée.
+  g.setIdentity(DEFAULT_IDENTITY);
   if (expiring) for (const p of g.state.roster) p.contract = 1;
   for (let i = 0; i < 20 && g.state.season!.phase !== 'terminée'; i++) g.playMatch();
   return g;
