@@ -1,3 +1,5 @@
+import { BALANCE } from '../data/buildings';
+
 export type UpgradeId = 'marketing' | 'capital' | 'scouts' | 'night' | 'legacy';
 
 export interface UpgradeDef {
@@ -21,7 +23,7 @@ export type Upgrades = Record<UpgradeId, number>;
 
 export const emptyUpgrades = (): Upgrades => ({ marketing: 0, capital: 0, scouts: 0, night: 0, legacy: 0 });
 
-/** Trophées gagnés en déménageant : racine carrée des fans gagnés dans cette ville / 50 000. */
+/** Trophées gagnés en déménageant : racine carrée des fans gagnés dans cette ville / BALANCE.prestigeFans. */
 export function trophiesFor(totalFans: number): number {
-  return Math.floor(Math.sqrt(Math.max(0, totalFans) / 50_000));
+  return Math.floor(Math.sqrt(Math.max(0, totalFans) / BALANCE.prestigeFans));
 }

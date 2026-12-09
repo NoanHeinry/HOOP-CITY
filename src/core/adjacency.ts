@@ -1,4 +1,4 @@
-import { districtAt, getBuilding, type BuildingId } from '../data/buildings';
+import { BALANCE, districtAt, getBuilding, type BuildingId } from '../data/buildings';
 
 /** Emprise d'un bâtiment sur la carte (la même forme que Placement). */
 export interface Footprint {
@@ -6,6 +6,12 @@ export interface Footprint {
   x: number;
   z: number;
   size: number;
+  level?: number;
+}
+
+/** Production d'un bâtiment selon son niveau : × niveau, et × 2 tous les 10 niveaux. */
+export function levelMultiplier(level = 1): number {
+  return level * Math.pow(2, Math.floor(level / BALANCE.doubleEvery));
 }
 
 /** Deux emprises se touchent par un côté (pas seulement par un coin). */
@@ -54,23 +60,26 @@ export function outputOf(self: Footprint, others: Iterable<Footprint>): Building
   const def = getBuilding(self.buildingId);
   const near = neighborBonus(self, others).bonus;
   const district = districtAt(self.x, self.z);
+  const lv = levelMultiplier(self.level);
   return {
-    dollarsPerSec: def.dollarsPerSec * (1 + near + (district?.dollarsBonus ?? 0)),
-    fansPerSec: def.fansPerSec * (1 + near + (district?.fansBonus ?? 0)),
+    dollarsPerSec: def.dollarsPerSec * lv * (1 + near + (district?.dollarsBonus ?? 0)),
+    fansPerSec: def.fansPerSec * lv * (1 + near + (district?.fansBonus ?? 0)),
   };
 }
 
-/** Production de base de toute la ville ; mémorisée tant que la liste des bâtiments ne change pas. */
-const memo = new WeakMap<readonly Footprint[], { length: number; value: BuildingOutput }>();
+/** Production de base de toute la ville ; mémorisée tant que les bâtiments et leurs niveaux ne changent pas. */
+const memo = new WeakMap<readonly Footprint[], { length: number; levels: number; value: BuildingOutput }>();
 export function cityOutput(placements: readonly Footprint[]): BuildingOutput {
   const hit = memo.get(placements);
-  if (hit && hit.length === placements.length) return hit.value;
+  let levels = 0;
+  for (const p of placements) levels += p.level ?? 1;
+  if (hit && hit.length === placements.length && hit.levels === levels) return hit.value;
   const value = { dollarsPerSec: 0, fansPerSec: 0 };
   for (const p of placements) {
     const o = outputOf(p, placements);
     value.dollarsPerSec += o.dollarsPerSec;
     value.fansPerSec += o.fansPerSec;
   }
-  memo.set(placements, { length: placements.length, value });
+  memo.set(placements, { length: placements.length, levels, value });
   return value;
 }

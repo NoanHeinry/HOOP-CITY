@@ -83,3 +83,80 @@ describe('draft', () => {
     expect(sum(b)).toBeGreaterThan(sum(a));
   });
 });
+
+describe('niveaux des bâtiments', () => {
+  it('un niveau de plus augmente la production, jusqu’au plafond de la ligue', () => {
+    const g = new Game();
+    g.state.dollars = 1e9;
+    const b = g.build('snack', 0, 0);
+    if (!b.ok) throw new Error('construction');
+    const before = g.rates().dollarsPerSec;
+    expect(g.levelUp(b.placement.id)).toBe(true);
+    expect(b.placement.level).toBe(2);
+    expect(g.rates().dollarsPerSec).toBeGreaterThan(before);
+    while (g.levelUp(b.placement.id));
+    expect(b.placement.level).toBe(g.maxLevel());
+    expect(g.levelUpCost(b.placement.id)).toBeNull();
+    // Monter de ligue relève le plafond.
+    g.state.tier = 1;
+    expect(g.levelUpCost(b.placement.id)).not.toBeNull();
+  });
+  it('« Tous » améliore chaque exemplaire tant que l’argent suit, le moins cher d’abord', () => {
+    const g = new Game();
+    g.state.dollars = 1e6;
+    g.build('snack', 0, 0);
+    g.build('snack', 2, 0);
+    g.build('snack', 4, 0);
+    const { cost } = g.levelUpAllCost('snack');
+    g.state.dollars = cost - 1;
+    const r = g.levelUpAll('snack');
+    expect(r.count).toBe(2);
+    expect(g.state.placements.filter((p) => (p.level ?? 1) === 2)).toHaveLength(2);
+  });
+  it('les niveaux survivent à la sauvegarde, et un arbre ne s’améliore pas', () => {
+    const g = new Game();
+    g.state.dollars = 1e6;
+    g.state.fans = 1e4;
+    const b = g.build('gym', 0, 0);
+    const t = g.build('tree', 3, 3);
+    if (!b.ok || !t.ok) throw new Error('construction');
+    g.levelUp(b.placement.id);
+    expect(g.levelUpCost(t.placement.id)).toBeNull();
+    const copy = new Game(JSON.parse(JSON.stringify(g.state)));
+    expect(copy.state.placements.find((p) => p.buildingId === 'gym')!.level).toBe(2);
+    expect(copy.rates().fansPerSec).toBeCloseTo(g.rates().fansPerSec);
+  });
+});
+
+describe('équilibrage J4', () => {
+  it('l’entraînement est limité par saison', () => {
+    const g = gameAtSeasonEnd();
+    g.draftPick(null);
+    g.state.dollars = 1e9;
+    const p = g.state.roster[0];
+    let n = 0;
+    while (g.train(p.id)) n++;
+    expect(n).toBe(5);
+    expect(g.trainingsLeft(p)).toBe(0);
+  });
+  it('la légende gardée au déménagement rejoint une vraie équipe', () => {
+    const g = gameAtSeasonEnd();
+    g.draftPick(null);
+    g.state.upgrades.legacy = 1;
+    g.state.totalFans = 1e12;
+    g.relocate();
+    expect(g.state.roster).toHaveLength(1);
+    expect(g.teamFounded()).toBe(false);
+    g.state.fans = TEAM_UNLOCK_FANS;
+    g.tick(0.1);
+    expect(g.teamFounded()).toBe(true);
+    expect(g.state.roster.length).toBe(6);
+  });
+  it('un titre dans la plus haute ligue relève le niveau max', () => {
+    const g = new Game();
+    g.state.tier = 4;
+    const before = g.maxLevel();
+    g.state.topTitles = 1;
+    expect(g.maxLevel()).toBe(before + 5);
+  });
+});

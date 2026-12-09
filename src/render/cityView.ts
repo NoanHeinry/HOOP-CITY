@@ -228,6 +228,14 @@ export class CityView {
     }
   }
 
+  /** Petit rebond quand un bâtiment gagne un niveau. */
+  pulse(p: Placement): void {
+    const obj = this.objects.get(p.id);
+    if (!obj) return;
+    this.onChange(true);
+    this.anims.push({ object: obj, from: 0.82, to: 1, start: performance.now(), duration: 380 });
+  }
+
   remove(p: Placement): void {
     this.onChange(true);
     const obj = this.objects.get(p.id);

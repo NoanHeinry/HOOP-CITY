@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Game, MATCH_INTERVAL, newGameState, TEAM_UNLOCK_FANS } from '../src/core/game';
 import { generatePlayer, overall, starters, teamRating } from '../src/core/players';
 import { trophiesFor } from '../src/core/prestige';
+import { BALANCE } from '../src/data/buildings';
 import { createSeason, ME, playNext, winChance } from '../src/core/season';
 import { deserialize } from '../src/save/save';
 import { createRandom } from '../src/utils/random';
@@ -81,8 +82,8 @@ describe('hors ligne et prestige', () => {
   });
   it('déménager donne des trophées et garde les bonus', () => {
     const g = new Game();
-    g.state.totalFans = 200_000;
-    expect(trophiesFor(200_000)).toBe(2);
+    g.state.totalFans = 4 * BALANCE.prestigeFans;
+    expect(trophiesFor(4 * BALANCE.prestigeFans)).toBe(2);
     g.state.upgrades.marketing = 1;
     expect(g.relocate()).toBe(2);
     expect(g.state.trophies).toBe(2);

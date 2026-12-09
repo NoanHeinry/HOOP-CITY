@@ -11,6 +11,7 @@ import { CityView } from './render/cityView';
 import { World, type Quality } from './render/scene';
 import { renderThumbnails } from './render/thumbnails';
 import { clearLocal, exportSave, importSave, loadLocal, saveLocal } from './save/save';
+import { BuildingCard } from './ui/buildingCard';
 import { DistrictTags } from './ui/districts';
 import { FranchisePanel } from './ui/franchise';
 import { MatchCard } from './ui/matchCard';
@@ -66,6 +67,7 @@ let pointerInside = false;
 let downAt: { x: number; y: number } | null = null;
 
 function showCity(): void {
+  closeBuilding();
   city.clear();
   for (const p of game.state.placements) city.add(p, false);
   city.setPlacements(game.state.placements);
@@ -90,6 +92,7 @@ function startGame(next: Game): void {
 const toolbar = new Toolbar(app, {
   onTool: (t) => {
     tool = t;
+    if (t) closeBuilding();
     city.showGhost(null);
     city.hideHighlight();
     refreshHover();
@@ -155,6 +158,55 @@ const franchise = new FranchisePanel(
 
 const matchCard = new MatchCard(app, (detail) => franchise.openMatch(detail));
 
+const buildingCard = new BuildingCard(app, {
+  onLevel: (id) => {
+    const p = game.state.placements.find((x) => x.id === id);
+    const cost = game.levelUpCost(id);
+    if (!p || cost === null) return;
+    if (!game.levelUp(id)) {
+      toolbar.toast(`Il manque ${formatNumber(cost - game.state.dollars)} $`, 'bad');
+      return;
+    }
+    city.pulse(p);
+    afterLevel();
+  },
+  onLevelAll: (id) => {
+    const r = game.levelUpAll(id);
+    if (!r.count) return;
+    for (const p of game.state.placements) if (p.buildingId === id) city.pulse(p);
+    toolbar.toast(`${r.count} × ${getBuilding(id).name} +1 niveau : −${formatNumber(r.spent)} $`, 'good');
+    afterLevel();
+  },
+  onClose: () => closeBuilding(),
+});
+
+function afterLevel(): void {
+  toolbar.refresh(game);
+  buildingCard.refresh(game);
+  save();
+}
+
+function openBuilding(id: number): void {
+  const p = game.state.placements.find((x) => x.id === id);
+  if (!p) return;
+  buildingCard.show(game, p);
+  city.showHighlight(p.x, p.z, p.size, false);
+  placeBuildingCard();
+}
+
+function closeBuilding(): void {
+  if (!buildingCard.open) return;
+  buildingCard.hide();
+  city.hideHighlight();
+}
+
+function placeBuildingCard(): void {
+  const p = buildingCard.placement;
+  if (!p) return;
+  const v = city.center(p.x, p.z, p.size).setY(1.2 + p.size * 0.6).project(world.camera);
+  buildingCard.place(((v.x + 1) / 2) * app.clientWidth, ((1 - v.y) / 2) * app.clientHeight - 12);
+}
+
 const districtTags = new DistrictTags(app, game, (id) => city.districtCenter(id), (id) => {
   if (!game.unlockDistrict(id)) return;
   city.setDistricts(game.state.districts);
@@ -219,13 +271,17 @@ function toggleDebug(): void {
 if (location.hash === '#debug') {
   toggleDebug();
   // Accès console pour tester : hoop.game, hoop.city, hoop.world.
-  Object.assign(window, { hoop: { get game() { return game; }, city, world } });
+  Object.assign(window, { hoop: { get game() { return game; }, city, world, showCity } });
 }
 
 showCity();
 toolbar.refresh(game);
 // Photos 3D des bâtiments, rendues une fois juste après le premier affichage.
-setTimeout(() => toolbar.setThumbnails(renderThumbnails(BUILDINGS.map((b) => b.id))), 50);
+setTimeout(() => {
+  const thumbs = renderThumbnails(BUILDINGS.map((b) => b.id));
+  toolbar.setThumbnails(thumbs);
+  buildingCard.setThumbnails(thumbs);
+}, 50);
 if (game.state.placements.length === 0) toolbar.toast('Construis un stand de snacks pour gagner tes premiers dollars', 'info');
 
 function refreshHover(): void {
@@ -235,9 +291,17 @@ function refreshHover(): void {
   }
   if (!pointerInside || tool === null) {
     city.hideGhost();
-    city.hideHighlight();
+    // Sans outil : on surligne le bâtiment survolé (ou celui dont la fiche est ouverte).
+    const open = buildingCard.placement;
+    const cell = pointerInside && tool === null ? city.pick(pointer, world.camera, 1) : null;
+    const over = cell ? game.grid.at(cell.cellX, cell.cellZ) : null;
+    const show = over ?? open;
+    if (show) city.showHighlight(show.x, show.z, show.size, false);
+    else city.hideHighlight();
+    canvas.style.cursor = over ? 'pointer' : '';
     return;
   }
+  canvas.style.cursor = '';
   if (tool === 'demolish') {
     const cell = city.pick(pointer, world.camera, 1);
     const target = cell ? game.grid.at(cell.cellX, cell.cellZ) : null;
@@ -292,7 +356,13 @@ function showBonus(pv: ReturnType<Game['preview']> | null, x: number, z: number,
 }
 
 function act(): void {
-  if (tool === null) return;
+  if (tool === null) {
+    const cell = city.pick(pointer, world.camera, 1);
+    const target = cell ? game.grid.at(cell.cellX, cell.cellZ) : null;
+    if (target && target.id !== buildingCard.placement?.id) openBuilding(target.id);
+    else closeBuilding();
+    return;
+  }
   if (tool === 'demolish') {
     const cell = city.pick(pointer, world.camera, 1);
     const target = cell ? game.grid.at(cell.cellX, cell.cellZ) : null;
@@ -349,6 +419,7 @@ window.addEventListener('keydown', (e) => {
     refreshHover();
   }
   if (e.key === 'Escape') {
+    closeBuilding();
     toolbar.select(null);
     toolbar.toggleTray(false);
     franchise.toggle(false);
@@ -380,11 +451,13 @@ function loop(now: number): void {
     districtTags.refresh();
     showEvents();
     if (tool && tool !== 'demolish') refreshHover();
+    buildingCard.refresh(game);
     uiAcc = 0;
   }
   city.update(now);
   world.render(now);
   districtTags.place(world.camera, app.clientWidth, app.clientHeight);
+  placeBuildingCard();
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);

@@ -1,9 +1,10 @@
 import { BALANCE, DISTRICTS, districtAt, getBuilding, getDistrict, type BuildingId, type DistrictId } from '../data/buildings';
-import { cityOutput, neighborBonus, touches, type NeighborBonus } from './adjacency';
+import { cityOutput, neighborBonus, outputOf, touches, type NeighborBonus } from './adjacency';
+import { formatNumber } from '../utils/format';
 import { createRandom } from '../utils/random';
 import { CityGrid, type Placement } from './grid';
 import { OBJECTIVES } from './objectives';
-import { age, generatePlayer, overall, POSITIONS, starters, teamRating, TIER_LEVEL, train, type Player } from './players';
+import { age, generatePlayer, overall, POSITIONS, starters, teamRating, TIER_LEVEL, train, TRAININGS_PER_SEASON, type Player } from './players';
 import { emptyUpgrades, trophiesFor, UPGRADES, type UpgradeId, type Upgrades } from './prestige';
 import { bestAvailable, createDraft, myPickNumber, pickFor, runAiPicks, type Draft } from './draft';
 import { gameScore, playerOfGame, type BoxLine, type Lineup } from './match';
@@ -39,6 +40,8 @@ export interface GameState {
   /** Draft de fin de saison (gardée après coup pour voir les résultats). */
   draft: Draft | null;
   tier: number;
+  /** Titres gagnés dans la ligue la plus haute, dans cette ville : chacun relève le niveau max des bâtiments. */
+  topTitles: number;
   nextMatchIn: number;
   /** Bonus de production temporaire gagné par les victoires (0,2 = +20 %). */
   hype: number;
@@ -136,7 +139,8 @@ export interface DistrictStatus {
 
 /** Prix du prochain exemplaire : prix de base × 1,15^(nombre déjà construit). */
 export function costOf(id: BuildingId, owned: number): number {
-  return Math.ceil(getBuilding(id).baseCost * Math.pow(BALANCE.costGrowth, owned));
+  const def = getBuilding(id);
+  return Math.ceil(def.baseCost * Math.pow(def.costGrowth ?? BALANCE.costGrowth, owned));
 }
 
 export interface Rates {
@@ -180,6 +184,7 @@ export function newGameState(keep?: Pick<GameState, 'trophies' | 'upgrades' | 'r
     season: null,
     draft: null,
     tier: 0,
+    topTitles: 0,
     nextMatchIn: MATCH_INTERVAL,
     hype: 0,
     winStreak: 0,
@@ -214,7 +219,10 @@ export class Game {
     state.placements = [];
     for (const p of saved) {
       const placed = this.grid.place(p.buildingId, p.x, p.z, p.size, p.rotation);
-      if (placed) state.placements.push(placed);
+      if (placed) {
+        if (p.level && p.level > 1) placed.level = p.level;
+        state.placements.push(placed);
+      }
     }
     // Saison d'une ancienne version (sans statistiques ni effectifs adverses) : on la recommence.
     const s = state.season as Season | null;
@@ -260,6 +268,75 @@ export class Game {
     this.changed();
     this.checkObjectives();
     return { ok: true, placement };
+  }
+
+  /** Niveau maximum des bâtiments : il monte avec la ligue de l'équipe (5, 10, 15…) puis avec chaque titre dans la plus haute. */
+  maxLevel(): number {
+    return BALANCE.levelsPerTier * (this.state.tier + 1 + (this.state.topTitles ?? 0));
+  }
+
+  /** Prix pour passer un bâtiment posé au niveau suivant (null : arbre ou niveau max de la ligue). */
+  levelUpCost(placementId: number): number | null {
+    const p = this.state.placements.find((x) => x.id === placementId);
+    if (!p) return null;
+    const def = getBuilding(p.buildingId);
+    if (def.id === 'tree' || (p.level ?? 1) >= this.maxLevel()) return null;
+    return Math.ceil(def.baseCost * BALANCE.upgradeCostFactor * Math.pow(BALANCE.upgradeGrowth, (p.level ?? 1) - 1));
+  }
+
+  levelUp(placementId: number): boolean {
+    const cost = this.levelUpCost(placementId);
+    const p = this.state.placements.find((x) => x.id === placementId);
+    if (cost === null || !p || this.state.dollars < cost) return false;
+    this.state.dollars -= cost;
+    p.level = (p.level ?? 1) + 1;
+    this.changed();
+    this.checkObjectives();
+    return true;
+  }
+
+  /** Améliore d'un niveau tous les bâtiments de ce type, du moins cher au plus cher, tant que l'argent suit. */
+  levelUpAll(id: BuildingId): { count: number; spent: number } {
+    const list = this.state.placements
+      .filter((p) => p.buildingId === id)
+      .map((p) => ({ p, cost: this.levelUpCost(p.id) }))
+      .filter((x): x is { p: Placement; cost: number } => x.cost !== null)
+      .sort((a, b) => a.cost - b.cost);
+    let count = 0;
+    let spent = 0;
+    for (const { p, cost } of list) {
+      if (this.state.dollars < cost) break;
+      this.state.dollars -= cost;
+      p.level = (p.level ?? 1) + 1;
+      count++;
+      spent += cost;
+    }
+    if (count) {
+      this.changed();
+      this.checkObjectives();
+    }
+    return { count, spent };
+  }
+
+  /** Bâtiments de ce type encore améliorables et prix total d'un niveau pour tous. */
+  levelUpAllCost(id: BuildingId): { count: number; cost: number } {
+    let count = 0;
+    let cost = 0;
+    for (const p of this.state.placements) {
+      if (p.buildingId !== id) continue;
+      const c = this.levelUpCost(p.id);
+      if (c === null) continue;
+      count++;
+      cost += c;
+    }
+    return { count, cost };
+  }
+
+  /** Production actuelle d'un bâtiment posé (voisinage, quartier, niveau et multiplicateur global compris). */
+  outputOf(p: Placement, level = p.level ?? 1): { dollarsPerSec: number; fansPerSec: number } {
+    const o = outputOf({ ...p, level }, this.state.placements);
+    const m = multiplierOf(this.state);
+    return { dollarsPerSec: o.dollarsPerSec * m, fansPerSec: o.fansPerSec * m };
   }
 
   /** Démolit et rembourse la moitié du prix payé pour le dernier exemplaire. */
@@ -381,8 +458,9 @@ export class Game {
 
   // ---------- Équipe ----------
 
+  /** L'équipe joue (une saison est en cours). Avant, l'effectif peut déjà contenir la légende gardée au déménagement. */
   teamFounded(): boolean {
-    return this.state.roster.length > 0;
+    return this.state.season !== null;
   }
 
   private newPlayer(level: number, position?: (typeof POSITIONS)[number]): Player {
@@ -390,7 +468,9 @@ export class Game {
   }
 
   private foundTeam(): void {
-    this.state.roster = POSITIONS.map((pos) => this.newPlayer(TIER_LEVEL[0] - 4, pos));
+    // La légende gardée au déménagement (bonus « Légende de la franchise ») rejoint les nouveaux.
+    this.state.roster = [...this.state.roster, ...POSITIONS.map((pos) => this.newPlayer(TIER_LEVEL[0] - 4, pos))];
+    this.autoLineup();
     this.refreshFreeAgents();
     // Après un déménagement, la numérotation des saisons continue (palmarès commun).
     const last = this.state.history[this.state.history.length - 1];
@@ -418,22 +498,29 @@ export class Game {
 
   trainCost(p: Player): number {
     const discount = Math.max(0.4, 1 - 0.15 * this.trainingCenters());
-    return Math.ceil(15 * Math.pow(1.1, overall(p) - 30) * discount);
+    // Plus cher en montant de ligue : l'argent y rentre aussi plus vite.
+    return Math.ceil(15 * Math.pow(1.12, overall(p) - 30) * Math.pow(2, this.state.tier) * discount);
+  }
+
+  /** Séances d'entraînement qui restent à ce joueur cette saison. */
+  trainingsLeft(p: Player): number {
+    return Math.max(0, TRAININGS_PER_SEASON - (p.trained ?? 0));
   }
 
   train(playerId: number): boolean {
     const p = this.state.roster.find((x) => x.id === playerId);
-    if (!p) return false;
+    if (!p || this.trainingsLeft(p) === 0) return false;
     const cost = this.trainCost(p);
     if (this.state.dollars < cost) return false;
     this.state.dollars -= cost;
+    p.trained = (p.trained ?? 0) + 1;
     train(p, this.rnd());
     this.changed();
     return true;
   }
 
   signCost(p: Player): number {
-    return Math.ceil(20 * Math.pow(1.08, overall(p)));
+    return Math.ceil(20 * Math.pow(1.08, overall(p)) * Math.pow(2, this.state.tier));
   }
 
   sign(playerId: number): 'ok' | 'money' | 'full' | 'missing' {
@@ -678,11 +765,17 @@ export class Game {
       this.gain(bonus, bonus / 4);
       if (this.state.tier < LEAGUES.length - 1) {
         this.state.tier++;
-        this.events.push({ kind: 'season', text: `Montée en ${LEAGUES[this.state.tier]} ! Prime de ${bonus} $.` });
+        this.events.push({ kind: 'season', text: `Montée en ${LEAGUES[this.state.tier]} ! Prime de ${formatNumber(bonus)} $, bâtiments améliorables jusqu'au niveau ${this.maxLevel()}.` });
+      } else {
+        this.state.topTitles = (this.state.topTitles ?? 0) + 1;
+        this.events.push({ kind: 'season', text: `Champion de ${LEAGUES[this.state.tier]} ! Prime de ${formatNumber(bonus)} $, bâtiments améliorables jusqu'au niveau ${this.maxLevel()}.` });
       }
     }
     const rnd = this.rnd();
-    for (const p of this.state.roster) age(p, rnd);
+    for (const p of this.state.roster) {
+      age(p, rnd);
+      delete p.trained;
+    }
     this.refreshFreeAgents();
     this.state.season = createSeason(this.rnd(), s.number + 1, this.state.tier, this.rating());
     this.state.nextMatchIn = MATCH_INTERVAL;

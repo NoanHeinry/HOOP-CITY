@@ -9,6 +9,8 @@ export interface Placement {
   size: number;
   /** Rotation en quarts de tour (0 à 3). */
   rotation: number;
+  /** Niveau d'amélioration (1 si absent). */
+  level?: number;
 }
 
 /**

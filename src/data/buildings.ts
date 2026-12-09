@@ -14,6 +14,8 @@ export interface BuildingDef {
   fansPerSec: number;
   /** Nombre de fans à atteindre pour débloquer le bâtiment. */
   unlockFans: number;
+  /** Hausse du prix à chaque exemplaire (sinon la valeur générale). */
+  costGrowth?: number;
   /** Bonus multiplicatif sur toute la production (0.08 = +8 %). */
   productionBonus?: number;
   /** Points ajoutés à la note de l'équipe. */
@@ -49,6 +51,15 @@ export const BALANCE = {
   refundRate: data.refundRate,
   dollarsPerFan: data.dollarsPerFan,
   startDollars: data.startDollars,
+  /** Fans à gagner dans une ville pour 1 trophée (puis racine carrée). */
+  prestigeFans: data.prestigeFans,
+  /** Amélioration d'un bâtiment posé : prix de base × facteur × croissance^(niveau − 1). */
+  upgradeCostFactor: data.upgradeCostFactor,
+  upgradeGrowth: data.upgradeGrowth,
+  /** La production double tous les N niveaux. */
+  doubleEvery: data.doubleEvery,
+  /** Niveaux d'amélioration permis par ligue (ligue 1 : 5, ligue 2 : 10…). */
+  levelsPerTier: data.levelsPerTier,
   /** Côté de la carte entière, en cases (tous les quartiers tiennent dedans). */
   mapSize: data.mapSize,
 };

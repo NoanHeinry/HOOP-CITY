@@ -1,5 +1,6 @@
+import { BALANCE } from '../data/buildings';
 import { MAX_ROSTER, TEAM_UNLOCK_FANS, type Game } from '../core/game';
-import { overall, POSITION_NAMES, POSITIONS, STAT_KEYS, teamProfile, type Player, type StatKey } from '../core/players';
+import { overall, POSITION_NAMES, POSITIONS, STAT_KEYS, teamProfile, TRAININGS_PER_SEASON, type Player, type StatKey } from '../core/players';
 import { UPGRADES } from '../core/prestige';
 import { fmt1, LEAGUES, perGame, pct, TEAM_NAME } from '../core/season';
 import { formatNumber } from '../utils/format';
@@ -216,7 +217,10 @@ export class FranchisePanel {
         this.redraw(true);
         return;
       case 'train':
-        if (!g.train(id)) this.toast('Pas assez de dollars pour cet entraînement', 'bad');
+        if (!g.train(id)) {
+          const p = g.state.roster.find((x) => x.id === id);
+          this.toast(p && g.trainingsLeft(p) === 0 ? 'Plus de séance pour ce joueur : attends la saison prochaine' : 'Pas assez de dollars pour cet entraînement', 'bad');
+        }
         break;
       case 'sign': {
         const r = g.sign(id);
@@ -376,7 +380,9 @@ export class FranchisePanel {
           ${this.seasonLine(sel.id)}
           <p class="fr-hint">Clique sur un autre joueur pour l'échanger avec ${esc(split(sel.name)[1])}.</p>
           <div class="det-actions">
-            <button class="cta" data-act="train" data-id="${sel.id}">Entraîner · ${formatNumber(g.trainCost(sel))} $</button>
+            ${g.trainingsLeft(sel) > 0
+              ? `<button class="cta" data-act="train" data-id="${sel.id}">Entraîner · ${formatNumber(g.trainCost(sel))} $ <small>${g.trainingsLeft(sel)}/${TRAININGS_PER_SEASON}</small></button>`
+              : `<button class="cta" disabled>Entraîné à fond cette saison</button>`}
             ${g.state.roster.length > 5 ? `<button class="pill" data-act="release" data-id="${sel.id}">Libérer</button>` : ''}
             <button class="pill" data-act="deselect">Fermer</button>
           </div>
@@ -495,7 +501,7 @@ export class FranchisePanel {
       </div>
       <div class="relocate">
         <div><h3>Déménager la franchise</h3><p>Repars dans une plus grande ville : la ville, l'argent, les fans et l'équipe sont effacés, mais tu gagnes des trophées selon les fans gagnés ici.</p></div>
-        <button class="cta" data-act="relocate" ${gain < 1 ? 'disabled' : ''}>${gain < 1 ? 'Il faut 50 k fans' : `Déménager · +${gain} ${ICON.trophy(15)}`}</button>
+        <button class="cta" data-act="relocate" ${gain < 1 ? 'disabled' : ''}>${gain < 1 ? `Il faut ${formatNumber(BALANCE.prestigeFans)} fans` : `Déménager · +${gain} ${ICON.trophy(15)}`}</button>
       </div>
       <h3 class="sec">Bonus permanents</h3>
       <div class="upgrades">${ups}</div>`;

@@ -23,7 +23,12 @@ export interface Player {
   growth?: number;
   origin?: string;
   drafted?: { season: number; pick: number };
+  /** Séances d'entraînement faites cette saison (limitées par TRAININGS_PER_SEASON). */
+  trained?: number;
 }
+
+/** Séances d'entraînement par joueur et par saison : la note monte au rythme des saisons, pas seulement de l'argent. */
+export const TRAININGS_PER_SEASON = 5;
 
 const RARITIES: { rarity: Rarity; chance: number; bonus: number }[] = [
   { rarity: 'légende', chance: 0.01, bonus: 20 },
