@@ -5,6 +5,7 @@ import '@fontsource/inter/latin-400.css';
 import '@fontsource/inter/latin-600.css';
 import '@fontsource/inter/latin-700.css';
 import './style.css';
+import { Sound } from './audio/sound';
 import { ACHIEVEMENT_BONUS } from './core/achievements';
 import { Game } from './core/game';
 import { BUILDINGS, getBuilding, getDistrict } from './data/buildings';
@@ -91,6 +92,14 @@ function startGame(next: Game): void {
   save();
 }
 
+const sound = new Sound();
+// Le son ne peut démarrer qu'après un premier geste du joueur.
+for (const type of ['pointerdown', 'keydown'] as const) window.addEventListener(type, () => sound.unlock(), { capture: true });
+// Petit clic sur les boutons de l'interface.
+document.addEventListener('click', (e) => {
+  if ((e.target as HTMLElement).closest?.('button:not(:disabled)')) sound.play('click');
+});
+
 const toolbar = new Toolbar(app, {
   onTool: (t) => {
     tool = t;
@@ -136,6 +145,10 @@ const toolbar = new Toolbar(app, {
   },
   onFranchise: () => franchise.toggle(),
   onTutorial: () => tutorial.restart(),
+  sfx: sound.sfxOn,
+  onSfx: (on) => sound.setSfx(on),
+  music: sound.musicOn,
+  onMusic: (on) => sound.setMusic(on),
 });
 
 const franchise = new FranchisePanel(
@@ -170,15 +183,18 @@ const buildingCard = new BuildingCard(app, {
     if (!p || cost === null) return;
     if (!game.levelUp(id)) {
       toolbar.toast(`Il manque ${formatNumber(cost - game.state.dollars)} $`, 'bad');
+      sound.play('error');
       return;
     }
     city.pulse(p);
+    sound.play('level');
     afterLevel();
   },
   onLevelAll: (id) => {
     const r = game.levelUpAll(id);
     if (!r.count) return;
     for (const p of game.state.placements) if (p.buildingId === id) city.pulse(p);
+    sound.play('level');
     toolbar.toast(`${r.count} × ${getBuilding(id).name} +1 niveau : −${formatNumber(r.spent)} $`, 'good');
     afterLevel();
   },
@@ -220,6 +236,7 @@ const districtTags = new DistrictTags(app, game, (id) => city.districtCenter(id)
   const c = city.districtCenter(id);
   world.focus(c.x, c.z);
   toolbar.toast(`${getDistrict(id).name} est ouvert : de nouvelles cases à construire !`, 'good');
+  sound.play('unlock');
   save();
 });
 
@@ -229,6 +246,7 @@ function showEvents(): void {
   // Plusieurs succès d'un coup (ancienne sauvegarde, gros achat) : une seule carte.
   const ach = events.filter((e) => e.kind === 'achievement');
   if (ach.length > 2) {
+    sound.play('achievement');
     toolbar.achievement(`${ach.length} succès`, 'Débloqués d’un coup, à voir dans Héritage', `+${Math.round(ach.length * ACHIEVEMENT_BONUS * 100)} % de production`);
   }
   for (const e of events) {
@@ -239,12 +257,16 @@ function showEvents(): void {
       // Écran Franchise ouvert : un simple message ; sinon la carte d'après-match.
       if (franchise.open) toolbar.toast(`${r.won ? 'Victoire' : 'Défaite'} ${score} contre les ${r.opp.nick} · +${formatNumber(e.rewardFans)} fans`, r.won ? 'good' : 'bad');
       else matchCard.show(r, e.rewardFans);
+      sound.play(r.won ? 'win' : 'loss');
     } else if (e.kind === 'achievement') {
       toolbar.achievement(e.name, e.text, `+${Math.round(ACHIEVEMENT_BONUS * 100)} % de production`);
+      sound.play('achievement');
     } else if (e.kind === 'objective') {
       toolbar.toast(`Objectif atteint : ${e.text}${e.reward ? ` · +${formatNumber(e.reward)} $` : ''}`, 'good');
     } else {
       toolbar.toast(e.text, 'good');
+      if (e.kind === 'season' && /Montée|Champion/.test(e.text)) sound.play('unlock');
+      if (e.kind === 'draft') sound.play('draft');
     }
   }
 }
@@ -285,7 +307,7 @@ function toggleDebug(): void {
 if (location.hash === '#debug') {
   toggleDebug();
   // Accès console pour tester : hoop.game, hoop.city, hoop.world.
-  Object.assign(window, { hoop: { get game() { return game; }, city, world, showCity } });
+  Object.assign(window, { hoop: { get game() { return game; }, city, world, showCity, sound } });
 }
 
 showCity();
@@ -385,6 +407,7 @@ function act(): void {
       city.remove(res.placement);
       city.setPlacements(game.state.placements);
       toolbar.toast(`Démoli : +${formatNumber(res.refund)} $`, 'info');
+      sound.play('demolish');
     }
   } else {
     const size = getBuilding(tool).size;
@@ -396,9 +419,12 @@ function act(): void {
       city.add(res.placement);
       city.setPlacements(game.state.placements);
       toolbar.toast(`${getBuilding(tool).name} : −${formatNumber(cost)} $`, 'good');
+      sound.play('build');
     } else if (res.reason === 'money') {
       toolbar.toast(`Il manque ${formatNumber(cost - game.state.dollars)} $`, 'bad');
+      sound.play('error');
     } else if (res.reason === 'space') {
+      sound.play('error');
       toolbar.toast(game.isBuildable(cell.cellX, cell.cellZ) ? 'Pas assez de place ici' : 'Ce quartier est encore fermé', 'bad');
     }
   }

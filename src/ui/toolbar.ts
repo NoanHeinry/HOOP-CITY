@@ -14,6 +14,10 @@ export interface ToolbarCallbacks {
   quality: Quality;
   onAnimations: (on: boolean) => void;
   animations: boolean;
+  onSfx: (on: boolean) => void;
+  sfx: boolean;
+  onMusic: (on: boolean) => void;
+  music: boolean;
   onExport: () => string;
   onImport: (code: string) => string | null;
   onReset: () => void;
@@ -110,6 +114,12 @@ export class Toolbar {
          <section><h5>Animations</h5><div class="seg">
            <button data-anim="on">${ICON.sparkles(14)}Activées</button><button data-anim="off">Coupées</button>
          </div><small>Foule, bateaux et voitures. Coupe-les si le jeu rame.</small></section>
+         <section><h5>Effets sonores</h5><div class="seg">
+           <button data-sfx="on">Activés</button><button data-sfx="off">Coupés</button>
+         </div></section>
+         <section><h5>Musique</h5><div class="seg">
+           <button data-music="on">Activée</button><button data-music="off">Coupée</button>
+         </div><small>Sons et musique sont créés par le jeu lui-même : rien à télécharger.</small></section>
          <section><h5>Qualité graphique</h5><div class="seg">
            <button data-quality="low">Basse</button><button data-quality="medium">Moyenne</button><button data-quality="high">Haute</button>
          </div><small>Basse : plus fluide. Haute : reflets dans l'eau, halo et ombrage doux.</small></section>
@@ -167,6 +177,18 @@ export class Toolbar {
         cb.onQuality(btn.dataset.quality as Quality);
       };
     });
+    for (const [attr, value, fn] of [
+      ['sfx', cb.sfx, cb.onSfx],
+      ['music', cb.music, cb.onMusic],
+    ] as const) {
+      root.querySelectorAll<HTMLButtonElement>(`[data-${attr}]`).forEach((btn) => {
+        btn.classList.toggle('on', (btn.dataset[attr] === 'on') === value);
+        btn.onclick = () => {
+          root.querySelectorAll(`[data-${attr}]`).forEach((b) => b.classList.toggle('on', b === btn));
+          fn(btn.dataset[attr] === 'on');
+        };
+      });
+    }
     root.querySelectorAll<HTMLButtonElement>('[data-anim]').forEach((btn) => {
       btn.classList.toggle('on', (btn.dataset.anim === 'on') === cb.animations);
       btn.onclick = () => {
