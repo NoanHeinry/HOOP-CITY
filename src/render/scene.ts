@@ -312,6 +312,30 @@ export class World {
     this.invalidate();
   }
 
+  /**
+   * Déplace la vue au clavier : right et forward en unités 3D, dans le repère de l'écran
+   * (avancer = vers le haut de l'écran), à plat sur le sol.
+   */
+  pan(right: number, forward: number): void {
+    const fwd = this.controls.target.clone().sub(this.camera.position).setY(0).normalize();
+    const side = new THREE.Vector3(-fwd.z, 0, fwd.x);
+    const d = side.multiplyScalar(right).add(fwd.multiplyScalar(forward)).divideScalar(this.camera.zoom);
+    this.controls.target.add(d);
+    this.camera.position.add(d);
+    this.clampTarget();
+    this.controls.dispatchEvent({ type: 'change' });
+  }
+
+  /** Zoom au clavier (facteur multiplicatif), dans les limites de la souris. */
+  zoomBy(factor: number): void {
+    const z = THREE.MathUtils.clamp(this.camera.zoom * factor, this.controls.minZoom, this.controls.maxZoom);
+    if (z === this.camera.zoom) return;
+    this.camera.zoom = z;
+    this.camera.updateProjectionMatrix();
+    this.controls.dispatchEvent({ type: 'change' });
+    this.invalidate();
+  }
+
   /** Limite le déplacement de la vue à la carte. */
   setBounds(x: number, z: number, half: number): void {
     this.bounds = { x, z, half };

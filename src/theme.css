@@ -1,0 +1,607 @@
+/*
+ * Hoop City : thème « Parquet clair ».
+ * Reprend la grammaire de l'appli Parquet (github.com/NoanHeinry/parquet-nba), en clair et en couleurs.
+ *
+ * Ce fichier est chargé APRÈS style.css et ne contient que :
+ *   1. les jetons (couleurs, polices, tailles, formes) : à changer ici, nulle part ailleurs ;
+ *   2. la grammaire des contrôles (boutons, onglets, champs, cartes) ;
+ *   3. les couleurs par famille (ressources, catalogue, sections de la Franchise) ;
+ *   4. la mise en page souple (écrans de 1024 px à 1920 px).
+ *
+ * Règles reprises de Parquet :
+ *   - forme : un bloc plein, angle supérieur droit coupé en biseau. Plus de pilules ;
+ *   - état : ce qui est choisi reçoit une barre de couleur de 3 px en bas ;
+ *   - texte : Oswald pour les boutons et onglets, Anton pour les grands titres et chiffres, Barlow pour le texte.
+ *
+ * Palette : du blanc, une encre bleu nuit (pas de noir pur), un bleu pour les actions,
+ * et des couleurs de famille de même intensité, utilisées surtout en teintes pâles
+ * (fond 10-14 %) avec le texte dans la couleur foncée. Pas d'aplats noirs.
+ */
+
+:root {
+  /* Polices */
+  --display: 'Oswald', 'Arial Narrow', sans-serif;
+  --poster: 'Anton', 'Oswald', 'Arial Narrow', sans-serif;
+  --text: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: var(--text);
+
+  /* Encre et surfaces */
+  --ink: #1c2536;
+  --ink-2: #445066;
+  --muted: #7a8599;
+  --line: #e5e9f0;
+  --line-strong: #cbd2dd;
+  --surface: #ffffff;
+  --soft: #f4f6f9;
+  --field: #f1f3f7;
+  --field-hover: #e7ebf1;
+  --paper: #f6f7fa;
+
+  /* Familles : même intensité, pour qu'elles aillent ensemble */
+  --blue: #3b6cf6; /* action principale, fans */
+  --green: #16a36a; /* dollars, victoire, hausse */
+  --amber: #e9a312; /* trophées, salaires, or */
+  --coral: #ef5a4c; /* défaite, danger, hype */
+  --violet: #8a5cf6; /* bonus, objectifs */
+  --teal: #13a8b4; /* déco, eau */
+  --pink: #e0569b; /* boutiques */
+  /* Versions foncées pour le texte sur fond pâle */
+  --blue-d: #2449c4;
+  --green-d: #0b7a4e;
+  --amber-d: #9a6500;
+  --coral-d: #c03526;
+  --violet-d: #6236d6;
+  --teal-d: #0a7b85;
+  --pink-d: #b02f72;
+
+  /* Couleurs de l'équipe du joueur (pilotées par l'écran de création d'équipe) */
+  --team: #2ee66f;
+  --team-2: #21d2c9;
+
+  /* Accent : le bleu. Les anciennes variables de style.css pointent dessus. */
+  --accent: var(--blue);
+  --accent-d: var(--blue-d);
+  --accent-ink: #ffffff;
+  --g1: var(--accent);
+  --g2: var(--accent);
+  --grad: linear-gradient(var(--accent), var(--accent));
+  --danger: var(--coral);
+
+  /* Tailles : compactes */
+  --ctl: 34px; /* hauteur d'un bouton ou d'un champ */
+  --ctl-lg: 46px; /* bouton Construire */
+  --hud: 36px; /* pastilles du haut */
+
+  /* Formes */
+  --cut: 8px;
+  --cut-lg: 12px;
+  --bevel: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%);
+  --bevel-lg: polygon(0 0, calc(100% - var(--cut-lg)) 0, 100% var(--cut-lg), 100% 100%, 0 100%);
+  --shadow: 0 1px 2px rgba(28, 37, 54, 0.06), 0 10px 28px rgba(28, 37, 54, 0.12);
+  --lift: drop-shadow(0 4px 12px rgba(28, 37, 54, 0.16));
+}
+
+body, button, input, select, textarea { font-family: var(--text); }
+
+/* =====================================================================
+   1. Contrôles : un bloc plein biseauté, la ligne du bas s'allume
+   ===================================================================== */
+.pill, .round, .cta, .sq, .next-match, .next-match button, .seg, .tseg, .chip,
+.placing, .placing .thumb, .toast, .shots-col select, .ct-act .done, .debug, .debug button {
+  border-radius: 0;
+  clip-path: var(--bevel);
+}
+
+/* Les ombres portées sont coupées par clip-path : on les met sur le conteneur. */
+.hud, .dock, .placing, .objective, .menu, .bld-card, .match-card, .ach-pop, .toast, .district-layer, .tuto { filter: var(--lift); }
+.hud .chip, .hud .pill, .hud .round, .dock .round, .dock .cta, .placing, .objective, .menu, .bld-card, .match-card, .toast { box-shadow: none; }
+
+/* Bouton secondaire : bloc blanc ou gris clair */
+.pill, .round {
+  height: var(--ctl);
+  background: #fff;
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  box-shadow: none;
+  transition: background-color 0.15s, box-shadow 0.15s;
+}
+.pill { padding: 0 14px; gap: 7px; }
+.round { width: var(--ctl); }
+.pill:hover, .round:hover { background: var(--field-hover); box-shadow: inset 0 -3px 0 var(--line-strong); }
+/* Anciens boutons « sombres » : blancs avec la barre de couleur */
+.pill.dark, .round.dark { background: #fff; color: var(--ink); }
+.pill.dark:hover, .round.dark:hover { background: var(--field); box-shadow: inset 0 -3px 0 var(--accent); }
+.round.dark.on { background: var(--coral); color: #fff; }
+.pill.small { height: 28px; padding: 0 10px; font-size: 13px; border: 0; background: var(--field); }
+.pill.small:hover { background: var(--field-hover); }
+.placing .pill, .placing .round, .dialog-actions .pill, .det-actions .pill, .catalog-panel > header .round, .fr-head .round,
+.bld-card .bact .pill, .keys-panel > header .round {
+  border: 0;
+  background: var(--field);
+  box-shadow: none;
+}
+.placing .pill.dark { background: var(--ink); color: #fff; }
+
+/* Bouton principal : bloc bleu plein */
+.cta {
+  height: var(--ctl);
+  padding: 0 18px;
+  gap: 8px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-family: var(--display);
+  font-weight: 500;
+  font-size: 15px;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  text-shadow: none;
+  box-shadow: none;
+  transition: background-color 0.15s, box-shadow 0.15s;
+}
+.cta:hover:not(:disabled) { transform: none; filter: none; background: var(--accent-d); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.18); }
+.cta.big { height: var(--ctl-lg); padding: 0 24px 0 20px; font-size: 19px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; }
+.cta.on { background: var(--ink); color: #fff; }
+.cta:disabled, .upgrade .cta.poor { background: var(--field); color: var(--muted); }
+.cta.small { height: 30px; padding: 0 12px; font-size: 14px; }
+:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent) !important; }
+
+/* Segments (réglages, tactique) : texte posé sur une ligne de fond */
+.seg, .tseg { gap: 0; padding: 0; background: var(--field); box-shadow: inset 0 -2px 0 var(--line-strong); }
+.seg button, .tseg button {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 0;
+  font-family: var(--display);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-2);
+  text-transform: none;
+}
+.seg button:hover, .tseg button:hover { background: var(--field-hover); }
+.seg button.on, .tseg button.on { background: transparent; color: var(--accent-d); box-shadow: inset 0 -3px 0 var(--accent); }
+.tseg button.tip { box-shadow: inset 0 0 0 2px var(--green); }
+.tseg button.tip.on { box-shadow: inset 0 -3px 0 var(--accent), inset 0 0 0 2px var(--green); }
+.menu .seg { display: flex; }
+.pbp-head .seg { background: #fff; box-shadow: inset 0 -2px 0 var(--line); }
+
+/* Onglets et filtres : du texte souligné quand il est choisi */
+.filters { gap: 0; border-bottom: 1px solid var(--line); }
+.filters button, .fr-tabs button, .mc-tabs button {
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-family: var(--display);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.filters button:hover, .fr-tabs button:hover, .mc-tabs button:hover { color: var(--ink); border-color: transparent; }
+.filters button.on, .fr-tabs button.on, .mc-tabs button.on { background: none; color: var(--ink); box-shadow: inset 0 -3px 0 var(--tab, var(--accent)); }
+.fr-tabs button.on::after, .mc-tabs button.on::after { display: none; }
+.mc-tabs { border-bottom-color: var(--line); }
+.mc-tabs button { height: 38px; font-size: 15px; }
+
+/* Champs */
+.hud-dialog textarea, .shots-col select { border: 0; border-radius: 0; background: var(--field); box-shadow: inset 0 -2px 0 var(--line-strong); font-family: var(--text); }
+.hud-dialog textarea:focus { box-shadow: inset 0 -2px 0 var(--accent); }
+.shots-col select { height: var(--ctl); }
+
+/* =====================================================================
+   2. Panneaux et cartes : blancs, biseau en haut à droite
+   ===================================================================== */
+.objective, .menu, .hud-dialog, .fr-panel, .catalog-panel, .bld-card, .match-card, .ach-pop, .district-tag, .keys-panel,
+.row-label, .overall, .fr-attrs, .fr-detail, .box, .kpis > div, .relocate, .upgrade, .games, .pv-main, .pv-duel,
+.mc-head, .potm, .pbp, .shots-col, .hero, .nights, .board, .bk-card, .award, .rec, .cap-box, .tac-box, .pv-coach,
+.ct-kpis > div, .ct-row, .ct-foot, .ct-promo, .pc-deal, .bcard, .bench, .tuto {
+  clip-path: var(--bevel-lg);
+}
+.fr-panel, .catalog-panel, .keys-panel { clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%); }
+.fr-panel { background: var(--paper); }
+.catalog, .franchise, .keys-help { background: rgba(28, 37, 54, 0.38); }
+.box, .overall, .fr-attrs, .fr-detail, .kpis > div, .upgrade, .games, .pv-main, .pv-duel, .mc-head, .potm, .pbp, .shots-col, .hero,
+.nights, .board, .bk-card, .award, .rec, .cap-box, .tac-box, .ct-kpis > div, .ct-row { background: #fff; }
+
+/* Titres : Anton pour les grands, Oswald pour les petits */
+.catalog-title h2, .fr-team h2, .giant, .fr-empty h3, .hud-dialog h3, .potm-info h3, .det-head h3, .keys-panel > header h2 {
+  font-family: var(--poster);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.catalog-title h2, .keys-panel > header h2 { font-size: 40px; line-height: 0.95; }
+.giant { margin-top: 6px; font-size: clamp(40px, 5vw, 72px); line-height: 0.95; }
+.hud-dialog h3 { font-size: 28px; }
+.overall h3, .fr-attrs h3, .box h3, .market-head h3, .relocate h3, h3.sec, .upgrade h4, .board h4, .bp-col h4, .ach-group h5,
+.tac-box h5, .attr-cols h5, .eyebrow-title, .shots-head b, .aw-head h4, .row-label span, .slot h4, .champion b {
+  font-family: var(--display);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.overall h3, .fr-attrs h3, .box h3, .market-head h3, .relocate h3, h3.sec { font-size: 19px; }
+/* Sur-titres : petites capitales Oswald colorées */
+.eyebrow, .catalog-title small, .fr-team small, .objective small, .menu h5, .potm-info small, .mcd-potm small, .bld-card .bh small,
+.tag, .tuto-head small, .ach-pop small, .pv-coach small, .district-tag small, .keys-panel > header small, .keys-group h5 {
+  font-family: var(--display);
+  font-weight: 500;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  -webkit-text-fill-color: currentColor;
+  background: none;
+}
+.eyebrow, .catalog-title small, .fr-team small { color: var(--sec-d, var(--accent-d)); }
+.keys-group h5 { border-left-color: var(--accent); }
+
+/* Chiffres : condensés */
+.chip b, .gr-pts, .mc-pts, .mc-team b, .gr-team b, .rec b, .hero-kpis b, .kpis b, .ct-kpis b, .cap-num b, .ovr-row b, .potm-stats b,
+.flow-facts b, .bp strong, .board strong, .award .rk, .dr-no, .mcd-score b, .nl-score b, .pv-teams > b, .pv-rate b, .up-level b,
+.hex b, .bars b, .bprod b, .perks b, .owned, .bk-row strong {
+  font-family: var(--poster);
+  font-weight: 400;
+  letter-spacing: 0.01em;
+}
+.hero-kpis b, .kpis b, .ct-kpis b { font-size: 28px; }
+.cap-num b { font-size: 28px; }
+.ghost { font-family: var(--poster); font-weight: 400; color: #eff2f6; }
+.hero .ghost, .night .ghost, .rec .ghost, .potm-art .ghost { color: #f0f2f6; }
+.up-level b, .attr-cols h5 { -webkit-text-fill-color: currentColor; background: none; color: var(--sec-d, var(--accent-d)); }
+
+/* Bande diagonale façon Parquet : un aplat pâle + un filet de couleur */
+.hero::before {
+  right: -80px;
+  top: -30px;
+  width: 560px;
+  height: 110px;
+  opacity: 1;
+  transform: rotate(-12deg);
+  background:
+    linear-gradient(transparent 0 72%, var(--sec) 72% 77%, transparent 77%),
+    linear-gradient(color-mix(in srgb, var(--sec) 12%, transparent) 0 64%, transparent 64%);
+}
+
+/* =====================================================================
+   3. Haut et bas d'écran
+   ===================================================================== */
+.hud { top: 12px; left: 12px; right: 12px; }
+.chips, .hud-right { gap: 6px; }
+.chip { height: var(--hud); padding: 0 12px 0 0; gap: 9px; background: #fff; }
+.chip b { font-size: 18px; min-width: 0; }
+.chip small { font-family: var(--display); font-weight: 500; font-size: 12px; color: var(--res-d, var(--green-d)); }
+.chip .dot { position: static; width: var(--hud); height: var(--hud); border-radius: 0; background: color-mix(in srgb, var(--res, var(--green)) 14%, #fff); color: var(--res-d, var(--green-d)); }
+.chip:has(#dollars) { --res: var(--green); --res-d: var(--green-d); }
+.chip:has(#fans) { --res: var(--blue); --res-d: var(--blue-d); }
+.chip#hype { --res: var(--coral); --res-d: var(--coral-d); }
+.hud-right .pill { height: var(--hud); }
+.hud-right .round { width: var(--hud); height: var(--hud); }
+.faces .face { width: 22px; height: 22px; border-radius: 0; border: 0; margin-left: 2px; clip-path: var(--bevel); background: var(--team); }
+.faces .face:first-child { margin-left: 0; }
+.faces { margin-right: 2px; }
+
+.objective { top: 56px; left: 12px; width: 250px; padding: 8px 12px 10px; background: #fff; }
+.objective small { color: var(--violet-d); font-size: 10px; }
+.objective b { font-size: 12.5px; }
+.objective .reward { color: var(--green-d); font-family: var(--display); font-weight: 500; }
+.objective .bar { height: 3px; background: linear-gradient(var(--violet), var(--violet)) 0 0 / var(--p) 100% no-repeat, var(--line); }
+
+.dock { bottom: 14px; gap: 6px; }
+.dock .round { width: var(--ctl-lg); height: var(--ctl-lg); }
+
+.placing { bottom: 74px; padding: 6px; gap: 10px; background: #fff; }
+.placing .thumb { width: 40px; height: 40px; border-radius: 0; background: var(--soft); box-shadow: inset 0 -3px 0 var(--accent); }
+.placing .thumb img { width: 48px; height: 48px; }
+.placing .thumb.danger { background: var(--coral); box-shadow: none; }
+.placing b { font-family: var(--display); font-weight: 500; text-transform: none; font-size: 16px; }
+.placing small { font-size: 12px; }
+.placing .pill, .placing .round { height: 32px; }
+.placing .round { width: 32px; }
+
+.toast { top: 12px; padding: 8px 16px 8px 12px; background: #fff; color: var(--ink); font-family: var(--display); font-weight: 500; font-size: 14px; letter-spacing: 0.01em; }
+.toast::before { border-radius: 0; width: 4px; height: 18px; background: var(--muted); }
+.toast.good::before { background: var(--green); }
+.toast.bad::before { background: var(--coral); }
+.toast.ach { background: #fff; color: var(--ink); }
+
+/* Menu des réglages */
+.menu { top: 56px; right: 12px; width: 272px; padding: 2px; }
+.menu section { padding: 8px 10px; }
+.menu h5 { margin-bottom: 6px; color: var(--muted); }
+.menu .row { padding: 7px 8px; border-radius: 0; font-family: var(--display); font-weight: 500; font-size: 14px; }
+.menu .row:hover { background: var(--field); box-shadow: inset 3px 0 0 var(--accent); }
+.menu .row.danger { color: var(--coral-d); }
+.menu dt { font-family: var(--display); font-weight: 500; }
+
+/* =====================================================================
+   4. Catalogue : une couleur par famille, en teinte pâle
+   ===================================================================== */
+.catalog { padding: 56px 20px 20px; }
+.catalog-panel { width: min(1040px, 100%); max-height: calc(100vh - 76px); }
+.catalog-panel > header { gap: 16px; padding: 18px 22px 10px; flex-wrap: wrap; }
+.catalog-panel > header .filters { margin-left: auto; }
+.catalog-panel > header .round { flex: none; }
+.grid { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 36px 14px; padding: 40px 22px 22px; }
+.bcard { --fam: var(--blue); --fam-d: var(--blue-d); background: #fff; box-shadow: inset 0 0 0 1px var(--line); clip-path: polygon(0 -60px, 100% -60px, 100% 100%, 0 100%); }
+.bcard[data-cat^='revenus'] { --fam: var(--green); --fam-d: var(--green-d); }
+.bcard[data-cat^='fans'] { --fam: var(--blue); --fam-d: var(--blue-d); }
+.bcard[data-cat^='bonus'] { --fam: var(--violet); --fam-d: var(--violet-d); }
+.bcard[data-cat^='deco'] { --fam: var(--teal); --fam-d: var(--teal-d); }
+.bcard[data-cat^='salles'] { --fam: var(--coral); --fam-d: var(--coral-d); }
+.bcard[data-cat^='boutiques'] { --fam: var(--pink); --fam-d: var(--pink-d); }
+.bcard:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px var(--line), inset 0 -3px 0 var(--fam); }
+.bcard.on { outline: 0; box-shadow: inset 0 0 0 2px var(--fam); }
+.plate { height: 96px; background: color-mix(in srgb, var(--fam) 13%, #fff); clip-path: polygon(0 -80px, calc(100% - var(--cut-lg)) -80px, calc(100% - var(--cut-lg)) 0, 100% var(--cut-lg), 100% 100%, 0 100%); }
+.plate::before { background: linear-gradient(162deg, transparent 0 52%, color-mix(in srgb, var(--fam) 55%, transparent) 52% 55%, color-mix(in srgb, var(--fam) 12%, transparent) 55%); }
+.art { width: 150px; height: 150px; }
+.art img { filter: drop-shadow(0 8px 8px rgba(28, 37, 54, 0.2)); }
+.owned { border-radius: 0; clip-path: var(--bevel); background: #fff; color: var(--fam-d); font-size: 15px; padding: 1px 8px 0; }
+.bbody { gap: 4px; padding: 12px 14px 14px; }
+.tag { color: var(--fam-d); }
+.bbody h3 { font-family: var(--poster); font-weight: 400; font-size: 23px; letter-spacing: 0; }
+.bbody p { font-size: 12.5px; min-height: 0; }
+.perks { gap: 4px; margin: 4px 0 6px; }
+.perks li { padding: 3px 8px; border: 0; border-radius: 0; background: var(--soft); clip-path: var(--bevel); }
+.perks b { font-size: 15px; }
+.perks small { font-family: var(--display); }
+.bcard .nb { font-size: 11px; }
+.buy { height: var(--ctl); padding: 0 14px; font-size: 14px; background: var(--fam); color: #fff; }
+.buy:hover:not(:disabled) { background: var(--fam-d); box-shadow: none; }
+.buy b { font-family: var(--poster); font-weight: 400; font-size: 17px; color: #fff; }
+.bcard.poor .buy { background: var(--field); color: var(--muted); }
+.bcard.poor .buy b { color: var(--coral-d); }
+.bcard.locked .plate { background: var(--field); }
+.bcard.locked .buy { background: var(--field); }
+.filters button[data-filter='revenus'] { --tab: var(--green); }
+.filters button[data-filter='fans'] { --tab: var(--blue); }
+.filters button[data-filter='bonus'] { --tab: var(--violet); }
+.filters button[data-filter='deco'] { --tab: var(--teal); }
+.filters button[data-filter='salles'] { --tab: var(--coral); }
+.filters button[data-filter='boutiques'] { --tab: var(--pink); }
+.hot { border-radius: 0; clip-path: var(--bevel); font-family: var(--display); }
+
+/* =====================================================================
+   5. Franchise : en-tête sur deux lignes, chaque onglet a sa couleur
+   ===================================================================== */
+.franchise { padding: 56px 16px 16px; }
+.fr-panel { width: min(1160px, 100%); max-height: calc(100vh - 72px); }
+.fr-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: 'team match close' 'tabs tabs tabs';
+  align-items: center;
+  gap: 8px 12px;
+  padding: 14px 20px 0;
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+  position: relative;
+}
+.fr-head::after { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--sec); }
+.fr-team { grid-area: team; gap: 10px; }
+.fr-team > svg { width: 32px; height: auto; }
+.fr-team h2 { font-size: 26px; overflow: hidden; text-overflow: ellipsis; }
+.fr-tabs { grid-area: tabs; margin: 0 0 0 -12px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.fr-tabs button, .fr-tabs:has([data-tab=contrats]:not([hidden])) button { height: 38px; padding: 0 12px; font-size: 15px; }
+.next-match { grid-area: match; height: var(--ctl); padding: 0 0 0 12px; gap: 10px; background: var(--field); font-family: var(--display); font-weight: 500; font-size: 13px; }
+.next-match button { height: var(--ctl); padding: 0 14px; background: var(--accent); color: #fff; font-family: var(--display); font-weight: 500; font-size: 14px; text-transform: none; }
+.next-match button:hover { background: var(--accent-d); }
+.fr-head .round { grid-area: close; margin: 0; }
+.fr-body { padding: 16px 20px 20px; gap: 14px; }
+
+.fr-tabs [data-tab='equipe'] { --tab: var(--blue); }
+.fr-tabs [data-tab='contrats'] { --tab: var(--amber); }
+.fr-tabs [data-tab='matchs'] { --tab: var(--coral); }
+.fr-tabs [data-tab='saison'] { --tab: var(--green); }
+.fr-tabs [data-tab='recrutement'] { --tab: var(--violet); }
+.fr-tabs [data-tab='palmares'] { --tab: var(--amber); }
+.fr-tabs [data-tab='heritage'] { --tab: var(--teal); }
+.fr-panel { --sec: var(--blue); --sec-d: var(--blue-d); }
+.fr-panel:has([data-tab='contrats'].on), .fr-panel:has([data-tab='palmares'].on) { --sec: var(--amber); --sec-d: var(--amber-d); }
+.fr-panel:has([data-tab='matchs'].on) { --sec: var(--coral); --sec-d: var(--coral-d); }
+.fr-panel:has([data-tab='saison'].on) { --sec: var(--green); --sec-d: var(--green-d); }
+.fr-panel:has([data-tab='recrutement'].on) { --sec: var(--violet); --sec-d: var(--violet-d); }
+.fr-panel:has([data-tab='heritage'].on) { --sec: var(--teal); --sec-d: var(--teal-d); }
+
+/* Libellés de rangées : blancs, barre de couleur à gauche */
+.lineup, .bench-row, .cap-row, .tac-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+/* Libellé de rangée posé au-dessus, sur une ligne : plus de mots coupés, plus de place pour les cartes */
+.row-label { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 4px 12px; padding: 6px 12px; background: #fff; color: var(--ink); box-shadow: inset 3px 0 0 var(--sec); }
+.row-label span { font-size: 15px; text-transform: uppercase; }
+.row-label small { white-space: nowrap; }
+.row-label .pill.small, .row-label .fit { align-self: center; margin: 0; }
+.row-label small { color: var(--muted); }
+.row-label .pill.small { background: var(--field); }
+.row-label .fit { border-radius: 0; clip-path: var(--bevel); background: color-mix(in srgb, var(--green) 14%, #fff); color: var(--green-d); }
+.row-label .fit.bad { background: color-mix(in srgb, var(--coral) 14%, #fff); color: var(--coral-d); }
+.row-label .fit.flat { background: var(--field); color: var(--ink-2); }
+
+/* Cartes joueurs : un peu plus petites, le texte ne déborde plus */
+.starters { gap: 10px; }
+.slot { min-width: 0; }
+.slot h4 { font-size: 16px; margin-bottom: 4px; }
+.pc-frame { aspect-ratio: 4 / 5; }
+.pc-art > svg.jersey { height: 74%; margin-bottom: 18%; }
+.pc-name { gap: 6px; padding: 6px 8px 8px; }
+.pc-name b { font-size: clamp(14px, 1.5vw, 19px); }
+.pc-name > svg { flex: none; }
+.hex { width: 38px; height: 42px; }
+.hex b { font-size: 19px; }
+.pc-deal { flex-wrap: wrap; row-gap: 2px; padding: 5px 8px; }
+.pc-deal b { font-size: 15px; }
+.pcard.selected::before { background: var(--sec); }
+
+/* Banc : cartes blanches, couleur de rareté en liseré */
+.benches { gap: 10px; }
+.bench { height: 54px; gap: 8px; padding: 0 10px 0 6px; color: var(--ink); background: #fff; }
+.bench::after { width: 3px; }
+.bench .hex { width: 34px; height: 38px; }
+.bench .hex b { font-size: 16px; }
+.bench .pc-pos { color: var(--ink-2); }
+.bn-name { min-width: 0; }
+.bn-name b { font-size: 16px; }
+.bn-deal small { color: var(--muted); }
+.bn-deal small.last { color: var(--amber-d); }
+.bench.selected { box-shadow: inset 0 0 0 2px var(--sec); }
+
+.relocate, .ct-foot, .pv-coach { background: #fff; color: var(--ink); box-shadow: inset 3px 0 0 var(--sec); }
+.relocate p, .pv-coach p { color: var(--ink-2); }
+.ct-foot small { color: var(--muted); }
+.ct-foot .cap-bar::before { background: var(--line); }
+.ct-foot .cap-bar .lim { background: var(--ink); }
+.pv-coach small { color: var(--sec-d); }
+.pv-coach p b { color: var(--ink); }
+.pv-coach .pill { background: var(--field); }
+
+.kpis > div, .ct-kpis > div, .rec { box-shadow: inset 0 3px 0 var(--sec); }
+.ring { width: 96px; height: 96px; background: conic-gradient(var(--sec) calc(var(--p) * 1%), var(--line) 0); }
+.ring > div { width: 78px; height: 78px; }
+.ring b { font-size: 40px; }
+.bars i { border-radius: 0; height: 5px; background: linear-gradient(var(--sec), var(--sec)) 0 0 / var(--v) 100% no-repeat, var(--line); }
+.attr-cols { gap: 14px; }
+
+/* Puces et badges : petits blocs pâles */
+.pc-rarity, .pc-trait, .standings .st, .res, .grade, .trend, .style-chip, .mcd-res, .ct-under span, .pv-duel em, .pc-pos {
+  border-radius: 0;
+  clip-path: var(--bevel);
+  font-family: var(--display);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+.standings .st.q, .grade.g-Ap, .mcd-res.win { background: color-mix(in srgb, var(--green) 16%, #fff); color: var(--green-d); }
+.standings .st.x, .mcd-res.loss { background: color-mix(in srgb, var(--coral) 14%, #fff); color: var(--coral-d); }
+.res.r-champion { background: color-mix(in srgb, var(--amber) 22%, #fff); color: var(--amber-d); }
+.res.r-finale { background: var(--field); color: var(--ink); }
+.grade.g-A { background: color-mix(in srgb, var(--green) 12%, #fff); color: var(--green-d); }
+.grade.g-B { background: color-mix(in srgb, var(--blue) 12%, #fff); color: var(--blue-d); }
+.style-chip { background: color-mix(in srgb, var(--amber) 16%, #fff); color: var(--amber-d); }
+.trend.up { background: color-mix(in srgb, var(--green) 12%, #fff); color: var(--green-d); }
+.trend.down { background: color-mix(in srgb, var(--coral) 12%, #fff); color: var(--coral-d); }
+.ct-act .done { background: color-mix(in srgb, var(--green) 12%, #fff); color: var(--green-d); }
+.ct-promo { background: color-mix(in srgb, var(--green) 10%, #fff); color: var(--green-d); }
+.ct-under span b { border-radius: 0; background: var(--sec); }
+
+/* Listes et tableaux : lignes fines, ma ligne surlignée par une barre de couleur */
+.standings tr.me td, .board li.me, .award li.me, .draft-order li.me { background: color-mix(in srgb, var(--sec) 8%, #fff); }
+.standings tr.me td:first-child, .board li.me, .award li.me, .draft-order li.me { box-shadow: inset 3px 0 0 var(--sec); }
+.game-row.mine { background: linear-gradient(90deg, color-mix(in srgb, var(--sec) 8%, #fff), #fff 60%); }
+.game-row[data-match]:hover { background: var(--soft); box-shadow: inset 0 -3px 0 var(--sec); }
+.gr-go, .eyebrow-title small, .potm-info small, .mcd-potm small, .dr-player b.now, .draft-order li.me .dr-no { color: var(--sec-d, var(--accent-d)); }
+.gr-pts, .mc-pts, .mcd-score b, .dr-no { color: #c3cad6; }
+.gr-pts.win, .mc-pts.win, .mcd-score b.w { color: var(--ink); }
+.results .win b, .standings .form i.w { background: var(--green); border-radius: 0; }
+.results .loss b, .standings .form i.l { background: var(--coral); border-radius: 0; }
+.results b { clip-path: var(--bevel); }
+.standings .pos { color: var(--green-d); }
+.standings .neg { color: var(--coral-d); }
+.keys li { border-left-color: var(--sec); }
+.bk-card.mine, .champion.mine { box-shadow: inset 3px 0 0 var(--sec); }
+.champion { box-shadow: inset 3px 0 0 var(--amber); }
+.aw-tag { background: color-mix(in srgb, var(--amber) 22%, #fff); color: var(--amber-d); clip-path: var(--bevel); font-family: var(--poster); font-weight: 400; }
+.aw-head { border-bottom-color: var(--line-strong); }
+.aw-bar, .pv-odds i, .lvbar, .lvbar i, .cap-bar::before, .cap-fill, .opp-style li i { border-radius: 0; }
+.aw-bar { background: linear-gradient(var(--sec), var(--sec)) 0 0 / var(--p) 100% no-repeat, var(--line); }
+.pv-odds i { background: linear-gradient(var(--green), var(--green)) 0 0 / var(--p) 100% no-repeat, color-mix(in srgb, var(--coral) 25%, #fff); }
+.award li.first .rk { color: var(--amber-d); }
+.potm-info h3 { font-size: 34px; }
+.mc-pts { font-size: 80px; }
+.mc-team b { font-size: 44px; }
+
+/* Masse salariale */
+.cap-box { gap: 20px; padding: 12px 16px; }
+.cap-fill i { background: var(--amber); }
+.cap-fill i.bn { background: color-mix(in srgb, var(--amber) 40%, #fff); }
+.cap-legend span::before { background: var(--amber); border-radius: 0; }
+.cap-legend span.bn::before { background: color-mix(in srgb, var(--amber) 40%, #fff); }
+.cap-side b { color: var(--green-d); }
+.cap-box.over .cap-side b, .ct-kpis b.bad { color: var(--coral-d); }
+.ct-kpis b.ok { color: var(--green-d); }
+.yrs i { border-radius: 0; }
+.yrs i.on { background: var(--ink-2); }
+.pc-deal.last { box-shadow: inset 0 -3px 0 var(--amber); }
+.pc-deal.last > em { color: var(--amber-d); }
+.tac-box { gap: 18px; padding: 12px 16px 14px; }
+.tac-box h5 small, .row-label small.up, .pv-rate em.up { color: var(--green-d); }
+.tac-box h5 small.down, .pv-rate em.down { color: var(--coral-d); }
+
+/* =====================================================================
+   6. Petites fenêtres
+   ===================================================================== */
+.bld-card { width: 280px; padding: 12px 14px 14px; background: #fff; backdrop-filter: none; }
+.bld-card .x, .mcd-x, .district-tag .x { border-radius: 0; }
+.bld-card .bh .thumb { width: 48px; height: 48px; border-radius: 0; clip-path: var(--bevel); background: var(--soft); }
+.bld-card .bh .thumb img { width: 56px; height: 56px; }
+.bld-card .bh small { color: var(--green-d); }
+.bld-card .bact .cta { font-size: 14px; }
+.lvbar { height: 5px; }
+.lvbar i { background: var(--accent); }
+.bprod li svg, .bprod em { color: var(--green-d); }
+.bmax { border-radius: 0; clip-path: var(--bevel); }
+
+.district-tag { width: 200px; background: #fff; }
+.district-tag .lock { border-radius: 0; clip-path: var(--bevel); background: color-mix(in srgb, var(--violet) 14%, #fff); color: var(--violet-d); }
+.district-tag b { font-family: var(--poster); font-weight: 400; font-size: 22px; }
+.bonus-tip { border-radius: 0; background: #fff; color: var(--ink); font-family: var(--display); font-weight: 500; }
+.bonus-tip::after { background: #fff; }
+.bonus-tip li::before { border-radius: 0; }
+.bonus-tip .up::before { background: var(--green); }
+.bonus-tip .give::before { background: var(--blue); }
+.bonus-tip .zone::before { background: var(--amber); }
+
+.tuto { border-radius: 0; background: #fff; color: var(--ink); box-shadow: inset 0 3px 0 var(--accent); }
+.tuto-arrow { background: #fff; }
+.tuto-head small { color: var(--accent-d); }
+.tuto-head button { color: var(--muted); }
+.tuto-head button:hover { color: var(--ink); }
+.tuto b { color: var(--accent-d); }
+.tuto kbd { border-radius: 0; background: var(--field); color: var(--ink); font-family: var(--display); }
+.keys-group kbd { border-radius: 0; background: var(--field); color: var(--ink); box-shadow: inset 0 -2px 0 var(--line-strong); font-family: var(--display); font-weight: 500; }
+@keyframes tuto-glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(59, 108, 246, 0.6); } 50% { box-shadow: 0 0 0 9px rgba(59, 108, 246, 0); } }
+
+.ach li { border-radius: 0; clip-path: var(--bevel); }
+.ach li i, .ach-pop i { border-radius: 0; clip-path: var(--bevel); }
+.ach li.got i, .ach-pop i { background: color-mix(in srgb, var(--amber) 22%, #fff); color: var(--amber-d); }
+.ach-pop { background: #fff; color: var(--ink); box-shadow: inset 0 3px 0 var(--amber); }
+.ach-pop small { color: var(--amber-d); }
+.ach-pop span { color: var(--muted); }
+.feedback .stars button.on { color: var(--amber); }
+
+.match-card { width: 270px; box-shadow: inset 0 3px 0 var(--coral); }
+.debug { background: #fff; color: var(--ink); box-shadow: var(--shadow); }
+.debug button { background: var(--field); }
+
+/* Textes en Inter laissés dans style.css */
+.box h3 small, .flow text, .pc-deal b small, .tac-box h5 small, .row-label small.up, .ct-col b em, .feedback textarea { font-family: var(--text); }
+
+/* =====================================================================
+   7. Écrans moyens (portables) : on resserre sans rien chevaucher
+   ===================================================================== */
+@media (max-width: 1280px) {
+  .fr-body { padding: 14px 16px 18px; }
+  .bn-face { display: none; }
+  .cap-box { grid-template-columns: auto minmax(0, 1fr); }
+  .cap-side { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 10px; text-align: left; }
+  .tac-box { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .ct-row { grid-template-columns: 40px 40px minmax(140px, 1.4fr) minmax(100px, 0.8fr) minmax(110px, 0.9fr) 150px; }
+  .ct-row > .ct-act { grid-column: 1 / -1; justify-content: flex-start; }
+}
+@media (max-width: 1100px) {
+  .pc-deal .yrs em { display: none; }
+  .pc-name small { display: none; }
+  .pc-rarity { display: none; }
+  .tac-box { grid-template-columns: 1fr; }
+  .fr-bottom { grid-template-columns: 1fr; }
+  .chip small { display: none; }
+  #teamLine { display: none; }
+  .game-row { grid-template-columns: minmax(0, 1fr) 54px 56px 54px minmax(0, 1fr); row-gap: 6px; }
+  .gr-top { grid-column: 1 / 4; }
+  .gr-go { grid-column: 4 / 6; }
+}
+@media (max-height: 760px) {
+  .fr-panel, .catalog-panel { max-height: calc(100vh - 64px); }
+  .franchise, .catalog { padding-top: 52px; }
+}

@@ -25,6 +25,7 @@ export interface ToolbarCallbacks {
   onFranchise: () => void;
   onTutorial: () => void;
   onFeedback: () => void;
+  onShortcuts: () => void;
 }
 
 type Category = 'revenus' | 'fans' | 'bonus' | 'deco';
@@ -86,15 +87,15 @@ export class Toolbar {
            <div class="chip" id="hype" title="Hype : bonus de production gagné par les victoires" hidden><i class="dot hot">${ICON.hype(15)}</i><b></b></div>
          </div>
          <div class="hud-right">
-           <button class="pill dark" data-act="franchise" title="Équipe, saison, recrutement, héritage">${ICON.trophy(16)}<span class="faces" id="faces"></span><span id="teamLine">Franchise</span></button>
+           <button class="pill dark" data-act="franchise" title="Équipe, saison, recrutement, héritage (F)">${ICON.trophy(16)}<span class="faces" id="faces"></span><span id="teamLine">Franchise</span></button>
            <button class="round" data-act="feedback" title="Donner mon avis sur l'alpha" aria-label="Donner mon avis">${ICON.feedback(18)}</button>
-           <button class="round" data-act="menu" title="Réglages" aria-label="Réglages">${ICON.settings(18)}</button>
+           <button class="round" data-act="menu" title="Réglages (M)" aria-label="Réglages">${ICON.settings(18)}</button>
          </div>
        </header>
        <button class="objective" id="objective" title="Objectif en cours"></button>
        <div class="dock">
-         <button class="round dark" data-act="demolish" title="Démolir (rembourse 50 %)" aria-label="Démolir">${ICON.demolish(18)}</button>
-         <button class="cta big" data-act="catalog">${ICON.build(18)}<span>Construire</span></button>
+         <button class="round dark" data-act="demolish" title="Démolir, rembourse 50 % (X)" aria-label="Démolir">${ICON.demolish(18)}</button>
+         <button class="cta big" data-act="catalog" title="Catalogue (B)">${ICON.build(18)}<span>Construire</span></button>
        </div>
        <div class="placing" hidden></div>
        <div class="catalog" hidden>
@@ -131,6 +132,7 @@ export class Toolbar {
            <button class="row" data-act="import">${ICON.upload(15)}Importer une sauvegarde</button>
            <button class="row" data-act="feedback-menu">${ICON.feedback(15)}Donner mon avis</button>
            <button class="row" data-act="tutorial">${ICON.target(15)}Revoir le tutoriel</button>
+           <button class="row" data-act="shortcuts"><span class="kbd-ico">H</span>Raccourcis clavier</button>
            <button class="row danger" data-act="reset">${ICON.reset(15)}Nouvelle partie</button>
            <small id="saved"></small>
            <small class="version">Hoop City · version ${VERSION}</small>
@@ -144,12 +146,12 @@ export class Toolbar {
     );
 
     const grid = this.q('.grid');
-    for (const b of BUILDINGS) {
+    BUILDINGS.forEach((b, i) => {
       const card = document.createElement('article');
       card.className = 'bcard';
       card.dataset.id = b.id;
       card.dataset.cat = categories(b).join(' ');
-      card.innerHTML = `<div class="plate"><div class="art"></div><span class="owned"></span></div>
+      card.innerHTML = `<div class="plate"><div class="art"></div><span class="owned"></span>${i < 9 ? `<kbd class="hot" title="Raccourci clavier">${i + 1}</kbd>` : ''}</div>
         <div class="bbody">
           <span class="tag">${categories(b).map((c) => CATEGORY_LABEL[c]).join(' · ')}</span>
           <h3>${esc(b.name)}</h3>
@@ -160,7 +162,7 @@ export class Toolbar {
         </div>`;
       grid.appendChild(card);
       this.cards.set(b.id, card);
-    }
+    });
     grid.addEventListener('click', (e) => {
       const card = (e.target as HTMLElement).closest<HTMLElement>('.bcard');
       if (!card || card.classList.contains('locked')) return;
@@ -223,6 +225,10 @@ export class Toolbar {
       this.toggleMenu();
       cb.onTutorial();
     });
+    on('shortcuts', () => {
+      this.toggleMenu(false);
+      cb.onShortcuts();
+    });
     on('demolish', () => this.select(this.tool === 'demolish' ? null : 'demolish'));
     on('catalog', () => this.toggleCatalog());
     on('close-catalog', () => this.toggleCatalog(false));
@@ -240,14 +246,10 @@ export class Toolbar {
       const menu = this.q('.menu');
       if (!menu.hidden && !(e.target as HTMLElement).closest('.menu, [data-act=menu]')) menu.hidden = true;
     });
-    window.addEventListener('keydown', (e) => {
-      if ((e.target as HTMLElement).closest('textarea, input')) return;
-      if (e.key === 'b' || e.key === 'B') this.toggleCatalog();
-      if (e.key === 'Escape') this.toggleCatalog(false);
-    });
   }
 
-  private toggleMenu(force?: boolean): void {
+  /** Ouvre ou ferme le menu des réglages (raccourci M). */
+  toggleMenu(force?: boolean): void {
     const menu = this.q('.menu');
     menu.hidden = !(force ?? !!menu.hidden);
   }
