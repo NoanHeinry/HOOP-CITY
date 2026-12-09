@@ -1,4 +1,5 @@
 import names from '../data/names.json';
+import { DEFAULT_IDENTITY, isLight, teamName, type TeamIdentity } from './identity';
 import { generatePlayer, overall, POSITIONS, STAT_KEYS, starters, teamRating, TIER_LEVEL, type Player, type StatKey } from './players';
 import { emptyLine, playGame, playerOfGame, type BoxLine, type Ev, type GameSim, type Lineup } from './match';
 import { DEFAULT_TACTIC, STYLE_STATS, STYLE_TACTIC, STYLES, styleOfRoster, tacticEdge, type Style, type TacticEdge } from './tactics';
@@ -7,6 +8,13 @@ export const LEAGUES = ['Ligue de quartier', 'Ligue régionale', 'Nationale B', 
 export const TEAM_NAME = names.teamName;
 export const TEAM_ABBR = 'HC';
 export const TEAM_COLOR = '#12b886';
+
+/** Fiche « club » de ta franchise d'après son identité (nom, sigle, couleur des graphiques). */
+export function myClubInfo(id: TeamIdentity): Pick<Club, 'name' | 'nick' | 'abbr' | 'color'> {
+  // Une couleur trop claire ne se verrait pas sur les graphiques : on prend alors la secondaire.
+  const color = isLight(id.primary) ? (isLight(id.secondary) ? TEAM_COLOR : id.secondary) : id.primary;
+  return { name: teamName(id), nick: id.nick, abbr: id.abbr, color };
+}
 /** Index 0 = l'équipe du joueur. */
 export const ME = 0;
 /** Matchs joués pour figurer dans les classements individuels et les trophées. */
@@ -165,10 +173,43 @@ function opponentRoster(rnd: () => number, club: number, level: number, style: S
   return roster;
 }
 
-export function createSeason(rnd: () => number, number: number, tier: number, myRating: number): Season {
+/**
+ * Ton identité a changé en cours de saison : un club adverse de ta ville (ou avec ton surnom)
+ * prend une autre ville ou un autre surnom libre, pour qu'il n'y ait jamais deux clubs pareils.
+ */
+export function makeRoomFor(s: Season, me: TeamIdentity): void {
+  const cityOf = (c: Club) => names.cities.findIndex((x) => c.name.endsWith(` de ${x}`) || c.name.endsWith(`d’${x}`));
+  const usedCities = new Set(s.clubs.slice(1).map(cityOf));
+  const usedNicks = new Set(s.clubs.slice(1).map((c) => c.nick));
+  for (const c of s.clubs.slice(1)) {
+    let ci = cityOf(c);
+    let nick = c.nick;
+    if (ci >= 0 && names.cities[ci] === me.city) {
+      const free = names.cities.findIndex((x, i) => !usedCities.has(i) && x !== me.city);
+      if (free >= 0) {
+        usedCities.add(free);
+        ci = free;
+        c.abbr = names.cityAbbr[free];
+      }
+    }
+    if (nick === me.nick) {
+      const free = names.nicknames.find((x) => !usedNicks.has(x) && x !== me.nick);
+      if (free) {
+        usedNicks.add(free);
+        nick = free;
+      }
+    }
+    if (ci >= 0) {
+      c.nick = nick;
+      c.name = `${nick} de ${names.cities[ci]}`;
+    }
+  }
+}
+
+export function createSeason(rnd: () => number, number: number, tier: number, myRating: number, me: TeamIdentity = DEFAULT_IDENTITY): Season {
   const cities = new Set<number>();
   const nicks = new Set<number>();
-  const clubs: Club[] = [{ name: TEAM_NAME, nick: 'Hoopers', abbr: TEAM_ABBR, color: TEAM_COLOR, rating: myRating, wins: 0, losses: 0, pf: 0, pa: 0, form: '', roster: [] }];
+  const clubs: Club[] = [{ ...myClubInfo(me), rating: myRating, wins: 0, losses: 0, pf: 0, pa: 0, form: '', roster: [] }];
   // Chaque style est présent au moins une fois dans la ligue.
   const styles = [...STYLES, ...STYLES];
   for (let i = styles.length - 1; i > 0; i--) {
@@ -178,7 +219,8 @@ export function createSeason(rnd: () => number, number: number, tier: number, my
   while (clubs.length < 8) {
     const c = Math.floor(rnd() * names.cities.length);
     const n = Math.floor(rnd() * names.nicknames.length);
-    if (cities.has(c) || nicks.has(n)) continue;
+    // Pas de club adverse dans ta ville ni avec ton surnom.
+    if (cities.has(c) || nicks.has(n) || names.cities[c] === me.city || names.nicknames[n] === me.nick) continue;
     cities.add(c);
     nicks.add(n);
     // La ligue de quartier reste accueillante ; au-dessus, les clubs sont un peu plus forts (la tactique compte).
