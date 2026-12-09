@@ -1,25 +1,11 @@
 import type { Player } from '../core/players';
 
 /*
- * Portraits des joueurs : personnages de la Microsoft Rocketbox Avatar Library (licence MIT),
- * habillés en tenue d'équipe puis photographiés une fois pour toutes (images WebP dans assets/portraits).
- * Le portrait est tiré de l'identifiant du joueur : il ne change jamais.
- * Suffixe -t : tenue sombre des Hoopers ; -l : tenue claire d'agent libre.
+ * Portrait provisoire des joueurs : silhouette neutre (buste), en attendant le style définitif.
+ * `team` : tenue sombre des Hoopers, sinon tenue claire d'agent libre.
  */
-
-const URLS = import.meta.glob<string>('../assets/portraits/*.webp', { eager: true, query: '?url', import: 'default' });
-const url = (code: string, team: boolean): string => URLS[`../assets/portraits/${code}-${team ? 't' : 'l'}.webp`];
-
-const MEN = ["m301", "m026", "m300", "m005", "m008", "m025", "m016", "m020", "m152", "m006", "m017", "m002", "m003", "m011", "m013", "m014", "m024", "m001", "m007", "m010", "m012"];
-const WOMEN = ["f013", "f014", "f016", "f020", "f152", "f001", "f003", "f004", "f005", "f007", "f008", "f009", "f011", "f012"];
-
-/** Code du personnage Rocketbox d'un joueur. */
-export function portraitCode(p: Pick<Player, 'id' | 'gender'>): string {
-  const pool = p.gender === 'f' ? WOMEN : MEN;
-  return pool[(p.id * 11 + 3) % pool.length];
-}
-
-/** Portrait (balise img) d'un joueur ; `team` : tenue sombre des Hoopers, sinon tenue claire d'agent libre. */
-export function avatar(p: Pick<Player, 'id' | 'gender'>, team = true): string {
-  return `<img class="portrait" src="${url(portraitCode(p), team)}" alt="" loading="lazy" decoding="async" draggable="false">`;
+export function avatar(_p: Pick<Player, 'id' | 'gender'>, team = true): string {
+  const body = team ? '#141a21' : '#e3e8ec';
+  const head = team ? '#2a333d' : '#c9d1d8';
+  return `<svg class="portrait" viewBox="0 0 120 160" aria-hidden="true"><circle cx="60" cy="52" r="26" fill="${head}"/><path d="M14 160c0-40 20-66 46-66s46 26 46 66z" fill="${body}"/></svg>`;
 }
