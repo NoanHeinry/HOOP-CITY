@@ -3,7 +3,7 @@ import type { Game } from '../core/game';
 import type { LightPreset, Quality } from '../render/scene';
 import { formatNumber } from '../utils/format';
 import { buildingIcon, ICON } from './icons';
-import { portrait } from './portraits';
+import { avatar } from './avatar';
 
 export type Tool = BuildingId | 'demolish' | null;
 
@@ -261,7 +261,7 @@ export class Toolbar {
     const ids = five.map((p) => `${p.id}${p.rarity}`).join();
     if (faces.dataset.ids !== ids) {
       faces.dataset.ids = ids;
-      faces.innerHTML = five.map((p) => portrait(p, 24)).join('');
+      faces.innerHTML = five.map((p) => `<i class="face">${avatar(p)}</i>`).join('');
     }
 
     const o = game.currentObjective();

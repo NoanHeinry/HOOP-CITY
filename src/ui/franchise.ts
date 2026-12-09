@@ -4,7 +4,8 @@ import { UPGRADES } from '../core/prestige';
 import { LEAGUES, ME, myRank, standings, TEAM_NAME } from '../core/season';
 import { formatNumber } from '../utils/format';
 import { ICON } from './icons';
-import { crest, playerFigure } from './playerArt';
+import { avatar } from './avatar';
+import { crest } from './playerArt';
 
 
 type Tab = 'equipe' | 'saison' | 'recrutement' | 'heritage';
@@ -215,7 +216,7 @@ export class FranchisePanel {
         ${hex(overall(p))}
         <span class="pc-rarity">${p.rarity}</span>
         ${p.trait ? `<span class="pc-trait">${esc(p.trait)}</span>` : ''}
-        <div class="pc-art">${playerFigure(p, opts.team)}</div>
+        <div class="pc-art">${avatar(p, opts.team)}</div>
         <div class="pc-name"><span class="pc-pos">${p.position}</span><div><small>${esc(first)}</small><b>${esc(last)}</b></div>${crest(22, opts.team)}</div>
       </div>
       ${opts.footer ?? ''}
@@ -227,7 +228,7 @@ export class FranchisePanel {
     const [first, last] = split(p.name);
     const sel = this.selected === p.id ? ' selected' : '';
     return `<div class="bench r-${RARITY_CLASS[p.rarity]}${sel}" data-pick="${p.id}">
-      ${hex(overall(p))}<span class="pc-pos">${p.position}</span>
+      ${hex(overall(p))}<span class="bn-face">${avatar(p)}</span><span class="pc-pos">${p.position}</span>
       <div class="bn-name"><small>${esc(first)}</small><b>${esc(last)}</b></div>${crest(20)}
     </div>`;
   }
@@ -262,7 +263,7 @@ export class FranchisePanel {
 
     const side = sel
       ? `<div class="fr-detail r-${RARITY_CLASS[sel.rarity]}">
-          <div class="det-head">${hex(overall(sel))}<div><small>${POSITION_NAMES[sel.position]} · ${sel.age} ans · ${sel.rarity}${sel.trait ? ` · ${esc(sel.trait)}` : ''}</small><h3>${esc(sel.name)}</h3></div></div>
+          <div class="det-head"><span class="det-face r-${RARITY_CLASS[sel.rarity]}">${avatar(sel)}</span>${hex(overall(sel))}<div><small>${POSITION_NAMES[sel.position]} · ${sel.age} ans · ${sel.rarity}${sel.trait ? ` · ${esc(sel.trait)}` : ''}</small><h3>${esc(sel.name)}</h3></div></div>
           <ul class="bars">${this.statBars(sel)}</ul>
           <p class="fr-hint">Clique sur un autre joueur pour l'échanger avec ${esc(split(sel.name)[1])}.</p>
           <div class="det-actions">

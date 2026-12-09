@@ -28,3 +28,7 @@ npm run build    # version de production dans dist/
 - [ ] J3 : ville visuelle (quartiers, adjacence, animations)
 
 Mode debug : ajouter `#debug` à l'adresse, ou Maj + D.
+
+## Crédits
+
+- Portraits des joueurs : style « Open Peeps » de Pablo Stanley (CC0), généré avec DiceBear (MIT).
