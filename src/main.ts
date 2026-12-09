@@ -20,6 +20,10 @@ import { MatchCard } from './ui/matchCard';
 import { Toolbar, type Tool } from './ui/toolbar';
 import { Tutorial } from './ui/tutorial';
 import { FeedbackDialog } from './ui/feedback';
+import { useIdentity, type TeamIdentity } from './core/identity';
+import { IdentityEditor } from './ui/identityEditor';
+import { logoSvg } from './ui/logo';
+import type { BuildingId } from './data/buildings';
 import { formatNumber } from './utils/format';
 
 const TICK = 0.1; // le noyau avance par pas fixes de 100 ms
@@ -84,8 +88,30 @@ function save(): void {
   toolbar.setSaved(ok ? `Sauvegardé à ${new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : 'Sauvegarde indisponible dans ce navigateur : pense à exporter');
 }
 
+/** Met la ville, la foule et l'interface aux couleurs d'une identité. */
+function applyLook(id: TeamIdentity, done?: () => void): void {
+  useIdentity(id);
+  city.setTeamLook({ primary: id.primary, secondary: id.secondary, accent: id.accent, abbr: id.abbr, showAbbr: id.showAbbr, logoSvg: logoSvg(id, 256, { text: false }) }, done);
+  const root = document.documentElement.style;
+  root.setProperty('--team', id.primary);
+  root.setProperty('--team-2', id.secondary);
+  world.invalidate();
+}
+
+let thumbsTimer = 0;
+/** Photos du catalogue refaites aux nouvelles couleurs. */
+function refreshThumbnails(): void {
+  window.clearTimeout(thumbsTimer);
+  thumbsTimer = window.setTimeout(() => {
+    const thumbs = renderThumbnails(BUILDINGS.map((b) => b.id));
+    toolbar.setThumbnails(thumbs);
+    buildingCard.setThumbnails(thumbs);
+  }, 50);
+}
+
 function startGame(next: Game): void {
   game = next;
+  applyLook(game.identity(), refreshThumbnails);
   feedback.setGame(game);
   districtTags.setGame(game);
   franchise.setGame(game);
@@ -169,11 +195,31 @@ const franchise = new FranchisePanel(
         districtTags.refresh();
         save();
         toolbar.toast(`Nouvelle ville ! +${gain} trophée${gain > 1 ? 's' : ''}`, 'good');
+        franchise.toggle(false);
+        identityEditor.show(game.identity(), 'relocate');
       },
     );
   },
   (text, kind) => toolbar.toast(text, kind),
 );
+
+const PREVIEW_IDS: BuildingId[] = ['shop', 'gym', 'arena'];
+const identityEditor = new IdentityEditor(app, {
+  // La ville derrière l'éditeur prend les couleurs en direct ; trois photos pour l'aperçu.
+  preview: (id) => new Promise((resolve) => applyLook(id, () => resolve(PREVIEW_IDS.map((b) => renderThumbnails([b], 220).get(b) ?? '').filter(Boolean)))),
+  done: (id) => {
+    const first = game.state.identity === null;
+    game.setIdentity(id);
+    applyLook(game.identity(), refreshThumbnails);
+    franchise.refresh();
+    toolbar.refresh(game);
+    save();
+    sound.play('unlock');
+    toolbar.toast(first ? `Les ${game.identity().nick} sont fondés ! Premier match bientôt.` : 'Identité de la franchise enregistrée', 'good');
+  },
+  cancel: () => applyLook(game.identity()),
+});
+franchise.onEditIdentity = () => identityEditor.show(game.identity(), 'edit');
 
 const feedback = new FeedbackDialog(app, game, (text, kind) => toolbar.toast(text, kind));
 const tutorial = new Tutorial(app, !loaded || loaded.state.placements.length === 0);
@@ -270,6 +316,10 @@ function showEvents(): void {
       sound.play('achievement');
     } else if (e.kind === 'objective') {
       toolbar.toast(`Objectif atteint : ${e.text}${e.reward ? ` · +${formatNumber(e.reward)} $` : ''}`, 'good');
+    } else if (e.kind === 'team' && game.state.identity === null) {
+      // Fondation de l'équipe : le joueur crée son identité (ville, nom, couleurs, logo).
+      identityEditor.show(game.identity(), 'create');
+      sound.play('unlock');
     } else {
       toolbar.toast(e.text, 'good');
       if (e.kind === 'season' && /Montée|Champion/.test(e.text)) sound.play('unlock');
@@ -319,12 +369,10 @@ if (location.hash === '#debug') {
 
 showCity();
 toolbar.refresh(game);
-// Photos 3D des bâtiments, rendues une fois juste après le premier affichage.
-setTimeout(() => {
-  const thumbs = renderThumbnails(BUILDINGS.map((b) => b.id));
-  toolbar.setThumbnails(thumbs);
-  buildingCard.setThumbnails(thumbs);
-}, 50);
+// Couleurs de la franchise, puis photos 3D des bâtiments (rendues une fois le logo dessiné).
+applyLook(game.identity(), refreshThumbnails);
+// Partie d'avant l'éditeur d'identité : l'équipe existe déjà, on propose de créer son identité.
+if (game.teamFounded() && game.state.identity === null) identityEditor.show(game.identity(), 'create');
 if (game.state.placements.length === 0 && !tutorial.active) toolbar.toast('Construis un stand de snacks pour gagner tes premiers dollars', 'info');
 
 function refreshHover(): void {

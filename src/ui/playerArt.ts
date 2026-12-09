@@ -1,7 +1,11 @@
 /* Écusson de la franchise (dessin original). */
 
-/** Écusson original de la franchise (ou gris pour un agent libre). */
+import { currentIdentity } from '../core/identity';
+import { logoSvg } from './logo';
+
+/** Logo de la franchise (ou écusson gris pour un agent libre). */
 export function crest(size = 28, team = true): string {
+  if (team) return logoSvg(currentIdentity(), size, { className: 'crest' });
   const id = `cr${team ? 1 : 0}`;
   return `<svg class="crest" viewBox="0 0 40 46" width="${size}" height="${Math.round(size * 1.15)}" aria-hidden="true">
     <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${team ? '#2ee66f' : '#c9d1d8'}"/><stop offset="1" stop-color="${team ? '#21d2c9' : '#8e9aa5'}"/></linearGradient></defs>

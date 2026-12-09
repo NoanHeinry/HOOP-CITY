@@ -1,4 +1,5 @@
 import { BALANCE } from '../data/buildings';
+import { currentIdentity, teamName } from '../core/identity';
 import { MAX_ROSTER, TEAM_UNLOCK_FANS, type Game } from '../core/game';
 import { ACHIEVEMENT_BONUS, ACHIEVEMENTS, GROUP_NAMES, type AchievementGroup } from '../core/achievements';
 import { overall, POSITION_NAMES, POSITIONS, STAT_KEYS, teamProfile, TRAININGS_PER_SEASON, type Player, type StatKey } from '../core/players';
@@ -49,6 +50,9 @@ export class FranchisePanel {
   private mui: MatchUi = { tab: 'resume', period: 0, filter: [0, 0] };
   private game: Game;
   private readonly onRelocate: () => void;
+  /** Ouvre l'éditeur d'identité (clic sur le logo et le nom). */
+  onEditIdentity?: () => void;
+  private shownIdentity = '';
   private readonly toast: (text: string, kind?: 'info' | 'bad' | 'good') => void;
 
   constructor(root: HTMLElement, game: Game, onRelocate: () => void, toast: (text: string, kind?: 'info' | 'bad' | 'good') => void) {
@@ -60,7 +64,7 @@ export class FranchisePanel {
       `<div class="franchise" hidden>
         <section class="fr-panel" role="dialog" aria-label="Franchise">
           <header class="fr-head">
-            <div class="fr-team">${crest(40)}<div><small id="frLeague"></small><h2>${esc(TEAM_NAME)}</h2></div></div>
+            <button class="fr-team" data-act="identity" title="Modifier l’identité de la franchise"><span class="fr-crest">${crest(40)}</span><div><small id="frLeague"></small><h2 id="frName">${esc(TEAM_NAME)}</h2></div><span class="fr-edit">${ICON.edit(14)}</span></button>
             <nav class="fr-tabs">
               <button data-tab="equipe" class="on">Effectif</button><button data-tab="contrats" hidden>Contrats</button><button data-tab="matchs">Matchs</button><button data-tab="saison">Saison</button><button data-tab="recrutement">Recrutement</button><button data-tab="palmares">Palmarès</button><button data-tab="heritage">Héritage</button>
             </nav>
@@ -226,7 +230,7 @@ export class FranchisePanel {
         if (r === 'full') this.toast(`Effectif complet (${MAX_ROSTER} joueurs max) : libère un joueur ou passe ton tour`, 'bad');
         if (r === 'ok') {
           const p = g.state.roster.at(-1);
-          this.toast(p ? `${p.name} rejoint les Hoopers !` : 'Draft terminée', 'good');
+          this.toast(p ? `${p.name} rejoint les ${currentIdentity().nick} !` : 'Draft terminée', 'good');
         }
         break;
       }
@@ -277,6 +281,9 @@ export class FranchisePanel {
       case 'relocate':
         this.onRelocate();
         break;
+      case 'identity':
+        this.onEditIdentity?.();
+        return;
     }
     this.redraw();
   }
@@ -291,6 +298,12 @@ export class FranchisePanel {
     const g = this.game;
     const s = g.state.season;
     const playBtn = this.el.querySelector<HTMLButtonElement>('[data-act=play]')!;
+    const idKey = JSON.stringify(currentIdentity());
+    if (idKey !== this.shownIdentity) {
+      this.shownIdentity = idKey;
+      this.el.querySelector('.fr-crest')!.innerHTML = crest(40);
+      this.el.querySelector('#frName')!.textContent = teamName(currentIdentity());
+    }
     this.el.querySelector('#frLeague')!.textContent = `${LEAGUES[g.state.tier]} · ${g.state.stats.wins} V – ${g.state.stats.losses} D`;
     if (!s) {
       this.timer.textContent = `Équipe fondée à ${TEAM_UNLOCK_FANS} fans`;
@@ -323,7 +336,7 @@ export class FranchisePanel {
     if (this.tab === 'heritage') return this.renderLegacy();
     if (this.tab === 'palmares') return renderHistory(g);
     if (!g.teamFounded()) {
-      return `<div class="fr-empty">${crest(72)}<h3>Pas encore d'équipe</h3><p>Atteins ${TEAM_UNLOCK_FANS} fans pour fonder les ${esc(TEAM_NAME)} : 5 joueurs t'attendent.</p></div>`;
+      return `<div class="fr-empty">${crest(72)}<h3>Pas encore d'équipe</h3><p>Atteins ${TEAM_UNLOCK_FANS} fans pour fonder ta franchise : tu choisiras sa ville, son nom, ses couleurs et son logo, et 5 joueurs t'attendent.</p></div>`;
     }
     const s = g.state.season!;
     if (this.tab === 'saison') return renderSeasonReport(g, s);
