@@ -678,6 +678,27 @@ export class Game {
     this.state.totalFans += fans;
   }
 
+  // ---------- Outils développeur (menu dev, voir src/core/dev.ts) ----------
+
+  /** Ajoute de l'argent et des fans comme s'ils avaient été gagnés (compte pour le prestige). */
+  devGrant(dollars: number, fans: number): void {
+    this.gain(dollars, fans);
+    if (!this.teamFounded() && this.state.fans >= TEAM_UNLOCK_FANS) this.foundTeam();
+    this.changed();
+  }
+
+  /** Change de ligue tout de suite : la saison en cours repart de zéro dans la nouvelle ligue. */
+  devSetTier(tier: number): void {
+    this.state.tier = Math.max(0, Math.min(LEAGUES.length - 1, tier));
+    const s = this.state.season;
+    if (s) {
+      this.state.season = createSeason(this.rnd(), s.number, this.state.tier, this.rating(), this.identity());
+      this.state.draft = null;
+      this.state.nextMatchIn = MATCH_INTERVAL;
+    }
+    this.changed();
+  }
+
   /** Gains pendant l'absence : production normale, plafonnée (8 h + bonus), sans matchs. */
   applyOffline(seconds: number): { seconds: number; dollars: number; fans: number } {
     const cap = (OFFLINE_BASE_HOURS + 4 * this.state.upgrades.night) * 3600;

@@ -87,7 +87,7 @@ body, button, input, select, textarea { font-family: var(--text); }
    1. Contrôles : un bloc plein biseauté, la ligne du bas s'allume
    ===================================================================== */
 .pill, .round, .cta, .sq, .next-match, .next-match button, .seg, .tseg, .chip,
-.placing, .placing .thumb, .toast, .shots-col select, .ct-act .done, .debug, .debug button {
+.placing, .placing .thumb, .toast, .shots-col select, .ct-act .done {
   border-radius: 0;
   clip-path: var(--bevel);
 }
@@ -571,8 +571,6 @@ body, button, input, select, textarea { font-family: var(--text); }
 .feedback .stars button.on { color: var(--amber); }
 
 .match-card { width: 270px; box-shadow: inset 0 3px 0 var(--coral); }
-.debug { background: #fff; color: var(--ink); box-shadow: var(--shadow); }
-.debug button { background: var(--field); }
 
 /* Textes en Inter laissés dans style.css */
 .box h3 small, .flow text, .pc-deal b small, .tac-box h5 small, .row-label small.up, .ct-col b em, .feedback textarea { font-family: var(--text); }

@@ -21,7 +21,8 @@ import { renderThumbnails } from './render/thumbnails';
 import { clearLocal, exportSave, importSave, loadLocal, saveLocal } from './save/save';
 import { BuildingCard } from './ui/buildingCard';
 import { DistrictTags } from './ui/districts';
-import { ShortcutHelp } from './ui/shortcuts';
+import { SHORTCUTS, ShortcutHelp } from './ui/shortcuts';
+import { DevMenu, devEnabled } from './ui/devMenu';
 import { FranchisePanel } from './ui/franchise';
 import { MatchCard } from './ui/matchCard';
 import { Toolbar, type Tool } from './ui/toolbar';
@@ -382,38 +383,27 @@ if (loaded && loaded.away > 60) {
   if (g.dollars > 0 || g.fans > 0) toolbar.showOffline(g.seconds, g.dollars, g.fans);
 }
 
-// Mode debug : ajoute #debug à l'adresse, ou Maj + D.
-function toggleDebug(): void {
-  let panel = document.querySelector<HTMLElement>('.debug');
-  if (panel) {
-    panel.remove();
-    speed = 1;
-    return;
-  }
-  app.insertAdjacentHTML(
-    'beforeend',
-    `<div class="debug"><strong>Debug</strong><button data-d="money">+1 M $</button><button data-d="fans">+10 k fans</button><button data-d="speed">Vitesse ×1</button><button data-d="match">Jouer un match</button><button data-d="season">Finir la saison</button></div>`,
-  );
-  panel = document.querySelector<HTMLElement>('.debug')!;
-  panel.addEventListener('click', (e) => {
-    const b = (e.target as HTMLElement).closest('button');
-    if (!b) return;
-    if (b.dataset.d === 'money') game.state.dollars += 1e6;
-    if (b.dataset.d === 'fans') game.state.fans += 1e4;
-    if (b.dataset.d === 'speed') {
-      speed = speed === 1 ? 10 : speed === 10 ? 100 : 1;
-      b.textContent = `Vitesse ×${speed}`;
-    }
-    if (b.dataset.d === 'match') game.playMatch();
-    if (b.dataset.d === 'season') for (let i = 0; i < 20 && game.state.season && game.state.season.phase !== 'terminée'; i++) game.playMatch();
-    game.revision++;
-    toolbar.refresh(game);
-  });
-}
-if (location.hash === '#debug') {
-  toggleDebug();
+// Menu développeur (² ou Maj + D) : seulement en npm run dev, en version d'essai (VITE_DEV_MENU=1) ou avec #debug.
+const devMenu = devEnabled()
+  ? new DevMenu(app, {
+      getGame: () => game,
+      speed: () => speed,
+      setSpeed: (s) => (speed = s),
+      redraw: showCity,
+      toast: (text, kind) => toolbar.toast(text, kind),
+      refresh: () => {
+        toolbar.refresh(game);
+        franchise.refresh();
+        districtTags.refresh();
+        showEvents();
+      },
+    })
+  : null;
+if (devMenu) {
+  SHORTCUTS.push({ group: 'Développeur', keys: [{ keys: ['²'], text: 'Menu développeur (ou Maj + D)' }] });
   // Accès console pour tester : hoop.game, hoop.city, hoop.world.
   Object.assign(window, { hoop: { get game() { return game; }, city, world, showCity, sound, renderThumbnails } });
+  if (location.hash === '#debug' || location.hash === '#dev') devMenu.toggle(true);
 }
 
 showCity();
@@ -597,8 +587,9 @@ window.addEventListener('keydown', (e) => {
   // L'éditeur d'identité gère ses propres touches (Échap) : pas de raccourci du jeu derrière.
   if (identityEditor.open) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.key === 'D' && e.shiftKey) {
-    toggleDebug();
+  if (devMenu && ((e.key === 'D' && e.shiftKey) || e.code === 'Backquote' || e.key === '²')) {
+    devMenu.toggle();
+    e.preventDefault();
     return;
   }
   if (e.key === 'Escape') {
@@ -723,6 +714,7 @@ function loop(now: number): void {
       showEvents();
       if (tool && tool !== 'demolish') refreshHover();
       buildingCard.refresh(game);
+      devMenu?.refresh();
       tutorial.update({ game, tool, catalogOpen: toolbar.catalogOpen, franchiseOpen: franchise.open, cardOpen: buildingCard.open });
     }
     // L'écran Franchise couvre la ville : on met la 3D en pause pour que l'interface reste fluide.
