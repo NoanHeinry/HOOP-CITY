@@ -23,6 +23,7 @@ import { DistrictTags } from './ui/districts';
 import { ShortcutHelp } from './ui/shortcuts';
 import { FranchisePanel } from './ui/franchise';
 import { MatchCard } from './ui/matchCard';
+import { PreMatch } from './ui/preMatch';
 import { Toolbar, type Tool } from './ui/toolbar';
 import { Tutorial } from './ui/tutorial';
 import { FeedbackDialog } from './ui/feedback';
@@ -184,6 +185,7 @@ const toolbar = new Toolbar(app, {
     toolbar.toast('Nouvelle partie : commence par un stand de snacks', 'good');
   },
   onFranchise: () => franchise.toggle(),
+  onPreMatch: () => openPreMatch(),
   onTutorial: () => tutorial.restart(),
   onFeedback: () => feedback.open(),
   onShortcuts: () => shortcutHelp.toggle(true),
@@ -228,11 +230,41 @@ const identityEditor = new IdentityEditor(app, {
     toolbar.refresh(game);
     save();
     sound.play('unlock');
-    toolbar.toast(first ? `Les ${game.identity().nick} sont fondés ! Premier match bientôt.` : 'Identité de la franchise enregistrée', 'good');
+    toolbar.toast(first ? `Les ${game.identity().nick} sont fondés ! Ton premier match est prêt.` : 'Identité de la franchise enregistrée', 'good');
+    // Équipe tout juste créée : on montre tout de suite l'avant-match du premier match.
+    if (first && game.matchReady()) window.setTimeout(openPreMatch, 400);
   },
   cancel: () => applyLook(game.identity()),
 });
 franchise.onEditIdentity = () => identityEditor.show(game.identity(), 'edit');
+franchise.onPlay = () => openPreMatch();
+
+const preMatch = new PreMatch(app, game, {
+  played: () => {
+    franchise.refresh();
+    toolbar.refresh(game);
+    showEvents();
+    save();
+  },
+  toast: (text, kind) => toolbar.toast(text, kind),
+});
+
+/** Avant-match : adversaire, tactique, puis « Jouer le match ». */
+function openPreMatch(): void {
+  if (game.state.identity === null && game.teamFounded()) {
+    identityEditor.show(game.identity(), 'create');
+    return;
+  }
+  if (game.draftOpen()) {
+    toolbar.toast('La draft est en cours : choisis ton jeune joueur dans Recrutement', 'info');
+    return;
+  }
+  if (!game.state.season || game.state.season.phase === 'terminée') {
+    toolbar.toast(game.teamFounded() ? 'Pas de match avant la nouvelle saison' : 'Pas encore d’équipe', 'info');
+    return;
+  }
+  preMatch.show();
+}
 
 const feedback = new FeedbackDialog(app, game, (text, kind) => toolbar.toast(text, kind));
 const tutorial = new Tutorial(app, !loaded || loaded.state.placements.length === 0);
@@ -364,6 +396,9 @@ function showEvents(): void {
       sound.play('achievement');
     } else if (e.kind === 'objective') {
       toolbar.toast(`Objectif atteint : ${e.text}${e.reward ? ` · +${formatNumber(e.reward)} $` : ''}`, 'good');
+    } else if (e.kind === 'ready') {
+      // Le HUD montre « Match prêt » ; un petit message seulement si rien n'est ouvert.
+      if (!preMatch.open) toolbar.toast(`${e.text} : choisis ta tactique et lance-le`, 'info');
     } else if (e.kind === 'team' && game.state.identity === null) {
       // Fondation de l'équipe : le joueur crée son identité (ville, nom, couleurs, logo).
       identityEditor.show(game.identity(), 'create');
@@ -655,6 +690,10 @@ window.addEventListener('keydown', (e) => {
       toolbar.toggleCatalog(false);
       franchise.toggle(true);
       break;
+    case 'j':
+      toolbar.toggleCatalog(false);
+      openPreMatch();
+      break;
     case 'm':
       toolbar.toggleMenu();
       break;
@@ -715,6 +754,7 @@ function loop(now: number): void {
   if (uiAcc > 200) {
     toolbar.refresh(game);
     franchise.refresh();
+    preMatch.refresh();
     districtTags.refresh();
     showEvents();
     if (tool && tool !== 'demolish') refreshHover();

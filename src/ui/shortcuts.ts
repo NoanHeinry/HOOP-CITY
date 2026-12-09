@@ -32,7 +32,7 @@ export const SHORTCUTS: { group: string; keys: { keys: string[]; text: string }[
     keys: [
       { keys: ['F'], text: 'Ouvrir ou fermer l’écran Franchise' },
       { keys: ['←', '→'], text: 'Onglet précédent, suivant (Franchise ouverte)' },
-      { keys: ['J'], text: 'Jouer le prochain match (Franchise ouverte)' },
+      { keys: ['J'], text: 'Avant-match : choisir sa tactique et lancer le prochain match' },
     ],
   },
   {

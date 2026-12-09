@@ -4,6 +4,7 @@ import { levelMultiplier, outputOf, reaches, starsOf } from '../src/core/adjacen
 import type { Placement } from '../src/core/grid';
 import { overall, type Player } from '../src/core/players';
 import { LEAGUES } from '../src/core/season';
+import { DEFAULT_IDENTITY } from '../src/core/identity';
 import { demand, MAX_YEARS, SALARY_CAP, trend } from '../src/core/contracts';
 import { BRANDS, SESSIONS, type Session } from '../src/core/facilities';
 
@@ -411,6 +412,9 @@ export function simulate(hours = 100, dt = 1, decideEvery = 10, trace?: (t: numb
   const end = hours * 3600;
   for (let t = 0; t < end; t += dt) {
     g.tick(dt);
+    // Le bot crée son équipe tout de suite et lance chaque match dès qu'il est prêt (comme avant les matchs à la main).
+    if (g.state.season && g.state.identity === null) g.setIdentity(DEFAULT_IDENTITY);
+    g.playNextMatch();
     // Ballons d'or : un humain en ramasse à peu près un sur deux.
     if (g.state.ball && !ballSeen) {
       ballSeen = true;

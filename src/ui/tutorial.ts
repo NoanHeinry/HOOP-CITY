@@ -54,7 +54,7 @@ const STEPS: Step[] = [
     done: (c) => c.game.teamFounded(),
   },
   {
-    text: () => "Ton équipe est née ! Elle joue un match toutes les 45 s et chaque victoire rapporte des fans. Ouvre la <b>Franchise</b> pour voir l'effectif.",
+    text: () => "Ton équipe est née ! C'est toi qui lances ses matchs : quand <b>Match prêt</b> s'allume, regarde l'adversaire, choisis ta tactique et joue. Chaque victoire rapporte des fans. Ouvre la <b>Franchise</b> pour voir l'effectif.",
     target: () => '[data-act=franchise]',
     done: (c) => c.franchiseOpen,
   },

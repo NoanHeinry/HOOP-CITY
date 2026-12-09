@@ -23,6 +23,8 @@ export interface ToolbarCallbacks {
   onImport: (code: string) => string | null;
   onReset: () => void;
   onFranchise: () => void;
+  /** Ouvre l'avant-match (bouton « Match prêt »). */
+  onPreMatch: () => void;
   onTutorial: () => void;
   onFeedback: () => void;
   onShortcuts: () => void;
@@ -92,6 +94,7 @@ export class Toolbar {
            <div class="chip" id="night" title="Soir de match : après une victoire à domicile, bars et boutiques rapportent plus jusqu'au match suivant" hidden><i class="dot">${ICON.night(15)}</i><b>Soir de match</b><small></small></div>
          </div>
          <div class="hud-right">
+           <button class="match-ready" data-act="prematch" id="matchReady" title="Ton match est prêt : choisis ta tactique et lance-le (J)" hidden>${ICON.trophy(15)}<span>Match prêt</span></button>
            <button class="pill dark" data-act="franchise" title="Équipe, saison, recrutement, héritage (F)">${ICON.trophy(16)}<span class="faces" id="faces"></span><span id="teamLine">Franchise</span></button>
            <button class="round" data-act="feedback" title="Donner mon avis sur l'alpha" aria-label="Donner mon avis">${ICON.feedback(18)}</button>
            <button class="round" data-act="menu" title="Réglages (M)" aria-label="Réglages">${ICON.settings(18)}</button>
@@ -219,6 +222,7 @@ export class Toolbar {
     });
     const on = (act: string, fn: () => void) => (this.q<HTMLButtonElement>(`[data-act=${act}]`).onclick = fn);
     on('franchise', () => cb.onFranchise());
+    on('prematch', () => cb.onPreMatch());
     on('menu', () => this.toggleMenu());
     on('export', () => this.openExport());
     on('import', () => this.openImport());
@@ -328,8 +332,10 @@ export class Toolbar {
     set('#hype b', `+${Math.round(st.hype * 100)} %`);
     this.q('#night').hidden = !st.matchNight;
     // Le soir de match dure jusqu'au match suivant.
-    if (st.matchNight) set('#night small', `boutiques ×1,5 · ${Math.ceil(st.nextMatchIn)} s`);
     const s = st.season;
+    const ready = game.matchReady() && !game.autoOn();
+    if (st.matchNight) set('#night small', ready || !game.autoOn() ? 'boutiques ×1,5 · jusqu’au prochain match' : `boutiques ×1,5 · ${Math.ceil(st.nextMatchIn)} s`);
+    this.q('#matchReady').hidden = !ready;
     set(
       '#teamLine',
       !s
@@ -338,7 +344,11 @@ export class Toolbar {
           ? `Draft ouverte · ${Math.ceil(st.draft!.timer)} s`
           : s.phase === 'terminée'
             ? `Saison · ${Math.ceil(st.nextMatchIn)} s`
-            : `Note ${game.rating()} · match ${Math.ceil(st.nextMatchIn)} s`,
+            : st.identity === null
+              ? 'Crée ton équipe'
+              : ready
+                ? `Note ${game.rating()}`
+                : `Note ${game.rating()} · ${game.autoOn() ? 'match' : 'repos'} ${Math.ceil(st.nextMatchIn)} s`,
     );
     const faces = this.q('#faces');
     const five = game.starters();

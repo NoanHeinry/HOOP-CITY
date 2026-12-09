@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Game, MATCH_INTERVAL, newGameState, TEAM_UNLOCK_FANS } from '../src/core/game';
+import { DEFAULT_IDENTITY } from '../src/core/identity';
 import { generatePlayer, overall, starters, teamRating } from '../src/core/players';
 import { trophiesFor } from '../src/core/prestige';
 import { BALANCE } from '../src/data/buildings';
@@ -46,17 +47,52 @@ describe('saison', () => {
 });
 
 describe('équipe dans le jeu', () => {
-  it('est fondée à 100 fans et joue un match toutes les 45 s', () => {
+  it('est fondée à 100 fans, attend son identité, puis joue quand le joueur lance le match', () => {
     const g = new Game();
     g.state.fans = TEAM_UNLOCK_FANS;
     g.tick(0.1);
     expect(g.state.roster).toHaveLength(5);
     expect(g.state.season).not.toBeNull();
+    // Pas d'identité : aucun match, même après longtemps.
+    g.tick(MATCH_INTERVAL * 10);
+    expect(g.matchBlocker()).toBe('identity');
+    expect(g.playNextMatch()).toBe(false);
+    expect(g.state.season!.details).toHaveLength(0);
+    // Équipe créée : le premier match est prêt tout de suite, mais ne se joue pas seul.
+    g.setIdentity(DEFAULT_IDENTITY);
+    expect(g.matchReady()).toBe(true);
+    g.tick(MATCH_INTERVAL * 3);
+    expect(g.state.season!.details).toHaveLength(0);
+    expect(g.playNextMatch()).toBe(true);
+    expect(g.state.stats.wins + g.state.stats.losses).toBe(1);
+    // Ensuite, les joueurs se reposent avant le match suivant.
+    expect(g.matchBlocker()).toBe('rest');
+    expect(g.playNextMatch()).toBe(false);
+    g.events.length = 0;
     g.tick(MATCH_INTERVAL);
+    expect(g.matchReady()).toBe(true);
+    expect(g.events.some((e) => e.kind === 'ready')).toBe(true);
     expect(g.state.stats.wins + g.state.stats.losses).toBe(1);
     expect(g.state.season!.details).toHaveLength(1);
     const game = g.state.season!.games[g.state.season!.details[0].game];
     expect(game.home === ME || game.away === ME).toBe(true);
+  });
+  it('les matchs automatiques se débloquent à la première montée de ligue', () => {
+    const g = new Game();
+    g.state.fans = TEAM_UNLOCK_FANS;
+    g.tick(0.1);
+    g.setIdentity(DEFAULT_IDENTITY);
+    expect(g.autoUnlocked()).toBe(false);
+    expect(g.setAutoPlay(true)).toBe(false);
+    g.state.tier = 1;
+    expect(g.setAutoPlay(true)).toBe(true);
+    g.tick(0.1);
+    expect(g.state.season!.details).toHaveLength(1);
+    g.tick(MATCH_INTERVAL);
+    expect(g.state.season!.details).toHaveLength(2);
+    g.setAutoPlay(false);
+    g.tick(MATCH_INTERVAL * 3);
+    expect(g.state.season!.details).toHaveLength(2);
   });
   it('entraîner coûte des dollars et améliore le joueur', () => {
     const g = new Game();
