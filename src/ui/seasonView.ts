@@ -22,6 +22,7 @@ import {
 } from '../core/season';
 import { formatNumber } from '../utils/format';
 import { badge, clubBadge, esc, jersey, ordinal, record, short } from './league';
+import { matchOdds, opponentProfile, previewControls, styleChip } from './teamView';
 
 /*
  * Écrans « Matchs », « Saison » et « Palmarès », dans l'esprit de Parquet :
@@ -64,27 +65,29 @@ function gameRow(s: Season, g: GameRecord, detail: number | null): string {
   </div>`;
 }
 
-function upcomingRow(s: Season, h: number, a: number): string {
+function upcomingRow(s: Season, h: number, a: number, myRating?: number): string {
   const team = (club: number, right: boolean) => {
     const c = s.clubs[club];
     const txt = `<div><b>${esc(c.abbr)}</b><small>${esc(c.nick)} · ${record(c)}</small></div>`;
     return `<div class="gr-team ${right ? 'right' : ''}">${right ? `${txt}${clubBadge(s, club, 40)}` : `${clubBadge(s, club, 40)}${txt}`}</div>`;
   };
-  const p = winChance(s.clubs[h].rating, s.clubs[a].rating, true);
+  // Ton prochain match : ta note du jour, tactique comprise.
+  const rating = (c: number) => (c === ME && myRating !== undefined ? myRating : s.clubs[c].rating);
+  const p = winChance(rating(h), rating(a), true);
   return `<div class="game-row upcoming ${h === ME || a === ME ? 'mine' : ''}" style="--h:${s.clubs[h].color};--a:${s.clubs[a].color}">
     ${team(h, false)}<b class="gr-pts"></b><span class="gr-status">À venir</span><b class="gr-pts"></b>${team(a, true)}
     <div class="gr-top"><small>Pronostic : ${esc(s.clubs[h].abbr)} ${Math.round(p * 100)} % · ${esc(s.clubs[a].abbr)} ${Math.round((1 - p) * 100)} %</small></div><span class="gr-go"></span>
   </div>`;
 }
 
-/** Avant-match : chances de victoire et face-à-face poste par poste. */
+/** Avant-match : chances de victoire (tactique comprise), conseil du coach et face-à-face poste par poste. */
 function preview(game: Game, s: Season): string {
   const fx = nextFixture(s);
   if (!fx) return '';
   const opp = s.clubs[fx.opp];
   const me = game.lineup();
   const them = clubLineup(opp);
-  const p = winChance(me.rating, opp.rating, fx.home);
+  const odds = matchOdds(game, opp, fx.home);
   const rows = POSITIONS.map((pos, i) => {
     const a = me.players[i];
     const b = them.players[i];
@@ -94,14 +97,17 @@ function preview(game: Game, s: Season): string {
     return `<li><span class="${oa > ob ? 'lead' : ''}">${esc(short(a.name))} <b>${oa}</b></span><em>${pos}</em><span class="${ob > oa ? 'lead' : ''}"><b>${ob}</b> ${esc(short(b.name))}</span></li>`;
   }).join('');
   const stage = fx.stage === 'saison' ? `Journée ${s.round + 1}` : fx.stage === 'finale' ? 'Finale' : 'Demi-finale';
+  const edge = odds.edge ? `<em class="${odds.edge > 0 ? 'up' : 'down'}">tactique ${odds.edge > 0 ? '+' : '−'}${Math.abs(odds.edge)}</em>` : '<em>tactique ±0</em>';
+  const pct = Math.round(odds.p * 100);
   return `<section class="preview">
     <div class="pv-main">
       <small>Prochain match · ${stage} · ${fx.home ? 'à domicile' : 'à l’extérieur'}</small>
-      <div class="pv-teams">${clubBadge(s, ME, 48)}<b>${me.rating}</b><span>contre</span><b>${opp.rating}</b>${badge(opp, false, 48)}<div><h3>${esc(opp.name)}</h3><p>${record(opp)} · ${ordinal(standings(s).indexOf(fx.opp) + 1)} · forme ${opp.form.slice(-5) || '–'}</p></div></div>
-      <div class="pv-odds"><i style="--p:${Math.round(p * 100)}%"></i><span>${Math.round(p * 100)} % de chances de victoire</span></div>
+      <div class="pv-teams">${clubBadge(s, ME, 48)}<span class="pv-rate"><b>${odds.rating}</b>${edge}</span><span>contre</span><b>${opp.rating}</b>${badge(opp, false, 48)}<div><h3>${esc(opp.name)}</h3><p>${record(opp)} · ${ordinal(standings(s).indexOf(fx.opp) + 1)} · forme ${opp.form.slice(-5) || '–'}</p>${styleChip(opp)}</div></div>
+      <div class="pv-odds"><i style="--p:${pct}%"></i><span>${pct} % de chances${odds.tip !== null ? ` <s>· ${Math.round(odds.tip * 100)} % avec le conseil</s>` : ''}</span></div>
+      ${previewControls(game, opp)}
       <button class="cta" data-act="play">Jouer maintenant</button>
     </div>
-    <div class="pv-duel"><h4>Face-à-face des titulaires</h4><ul>${rows}</ul></div>
+    <div class="pv-duel"><h4>Face-à-face des titulaires</h4><ul>${rows}</ul>${opponentProfile(s, fx.opp)}</div>
   </section>`;
 }
 
@@ -110,7 +116,10 @@ export function renderMatches(game: Game, s: Season, round: number, details: Map
   const played = s.games.map((g, i) => ({ g, i })).filter((x) => x.g.round === r);
   let rows: string;
   if (played.length) rows = played.map(({ g, i }) => gameRow(s, g, details.get(i) ?? null)).join('');
-  else if (r < s.rounds.length) rows = s.rounds[r].map(([h, a]) => upcomingRow(s, h, a)).join('');
+  else if (r < s.rounds.length) {
+    const mine = r === s.round && s.phase === 'saison' ? game.rating() + game.tacticEdge().total : undefined;
+    rows = s.rounds[r].map(([h, a]) => upcomingRow(s, h, a, mine)).join('');
+  }
   else rows = '<p class="fr-hint">Les playoffs n’ont pas encore commencé.</p>';
   const showPreview = s.phase !== 'terminée' && (r === s.round || (r >= s.rounds.length && s.phase === 'playoffs'));
   const count = played.length || (r < s.rounds.length ? s.rounds[r].length : 0);

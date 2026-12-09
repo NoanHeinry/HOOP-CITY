@@ -12,8 +12,11 @@ import { draftedBy, myPickNumber, onTheClock, type Draft } from '../core/draft';
 import { badge } from './league';
 import { renderMatch, type MatchUi } from './matchView';
 import { currentRound, renderHistory, renderMatches, renderSeasonReport } from './seasonView';
+import { benchDeal, contractLine, dealTag, pctText, perMin, renderContracts, salaryRow, tacticRow } from './teamView';
+import { preferredYears } from '../core/contracts';
+import type { Dim, Tactic } from '../core/tactics';
 
-type Tab = 'equipe' | 'matchs' | 'saison' | 'recrutement' | 'palmares' | 'heritage';
+type Tab = 'equipe' | 'contrats' | 'matchs' | 'saison' | 'recrutement' | 'palmares' | 'heritage';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const STAT_LABEL: Record<StatKey, string> = { tir: 'Tir', defense: 'Défense', passe: 'Passe', rebond: 'Rebond', physique: 'Physique' };
@@ -59,7 +62,7 @@ export class FranchisePanel {
           <header class="fr-head">
             <div class="fr-team">${crest(40)}<div><small id="frLeague"></small><h2>${esc(TEAM_NAME)}</h2></div></div>
             <nav class="fr-tabs">
-              <button data-tab="equipe" class="on">Effectif</button><button data-tab="matchs">Matchs</button><button data-tab="saison">Saison</button><button data-tab="recrutement">Recrutement</button><button data-tab="palmares">Palmarès</button><button data-tab="heritage">Héritage</button>
+              <button data-tab="equipe" class="on">Effectif</button><button data-tab="contrats" hidden>Contrats</button><button data-tab="matchs">Matchs</button><button data-tab="saison">Saison</button><button data-tab="recrutement">Recrutement</button><button data-tab="palmares">Palmarès</button><button data-tab="heritage">Héritage</button>
             </nav>
             <div class="next-match"><span id="matchTimer"></span><button data-act="play">Jouer</button></div>
             <button class="round" data-act="close" aria-label="Fermer">${ICON.close(18)}</button>
@@ -107,7 +110,7 @@ export class FranchisePanel {
         this.pick(Number(t.dataset.pick));
         return;
       }
-      this.act(t.dataset.act ?? '', Number(t.dataset.id));
+      this.act(t.dataset.act ?? '', Number(t.dataset.id), t);
     });
     // Filtre par joueur de la carte des tirs.
     this.el.addEventListener('change', (e) => {
@@ -178,9 +181,34 @@ export class FranchisePanel {
     this.redraw();
   }
 
-  private act(action: string, id: number): void {
+  private act(action: string, id: number, el?: HTMLElement): void {
     const g = this.game;
     switch (action) {
+      case 'tactic':
+        if (el?.dataset.dim && el.dataset.val) g.setTactic(el.dataset.dim as Dim, el.dataset.val as Tactic[Dim]);
+        break;
+      case 'advice':
+        if (g.applyAdvice()) this.toast('Conseil du coach appliqué', 'good');
+        break;
+      case 'years':
+        g.setDecision(id, Number(el?.dataset.y));
+        break;
+      case 'let-go':
+        if (!g.setDecision(id, 0)) this.toast('Il faut garder au moins 5 joueurs', 'bad');
+        break;
+      case 'keep': {
+        const p = g.state.roster.find((x) => x.id === id);
+        if (p) g.setDecision(id, preferredYears(p));
+        break;
+      }
+      case 'to-draft':
+        this.setTab('recrutement');
+        this.redraw(true);
+        return;
+      case 'to-team':
+        this.setTab('equipe');
+        this.redraw(true);
+        return;
       case 'close':
         this.toggle(false);
         return;
@@ -275,6 +303,12 @@ export class FranchisePanel {
       playBtn.textContent = g.draftOpen() ? 'Choisir' : 'Jouer';
     }
     this.el.querySelector('[data-tab=recrutement]')!.classList.toggle('alert', g.draftOpen());
+    // Onglet Contrats : seulement entre deux saisons, quand des contrats se terminent.
+    const ct = this.el.querySelector<HTMLElement>('[data-tab=contrats]')!;
+    const ctOpen = g.contractsOpen();
+    ct.hidden = !ctOpen;
+    ct.classList.toggle('alert', ctOpen && g.expiring().some((p) => p.decision === undefined));
+    if (!ctOpen && this.tab === 'contrats') this.setTab('equipe');
     const dt = this.el.querySelector('#draftTimer');
     if (dt && g.state.draft) dt.textContent = `${Math.max(0, Math.ceil(g.state.draft.timer))} s`;
     if (this.shownRevision === g.revision) return;
@@ -301,6 +335,7 @@ export class FranchisePanel {
       return renderMatches(g, s, this.round ?? currentRound(s), details);
     }
     if (this.tab === 'recrutement') return this.renderMarket();
+    if (this.tab === 'contrats' && g.contractsOpen()) return renderContracts(g, s);
     return this.renderTeam();
   }
 
@@ -329,7 +364,7 @@ export class FranchisePanel {
     const sel = this.selected === p.id ? ' selected' : '';
     return `<div class="bench r-${RARITY_CLASS[p.rarity]}${sel}" data-pick="${p.id}">
       ${hex(overall(p))}<span class="bn-face">${avatar(p)}</span><span class="pc-pos">${p.position}</span>
-      <div class="bn-name"><small>${esc(first)}</small><b>${esc(last)}</b></div>${crest(20)}
+      <div class="bn-name"><small>${esc(first)}</small><b>${esc(last)}</b></div>${p.salary !== undefined ? benchDeal(this.game, p) : crest(20)}
     </div>`;
   }
 
@@ -368,7 +403,7 @@ export class FranchisePanel {
     const slots = five
       .map((p, i) => {
         const off = p.position !== POSITIONS[i];
-        return `<div class="slot"><h4>${POSITIONS[i]}${off ? '<em title="Joue hors de son poste">!</em>' : ''}</h4>${this.bigCard(p, { team: true, pick: true })}</div>`;
+        return `<div class="slot"><h4>${POSITIONS[i]}${off ? '<em title="Joue hors de son poste">!</em>' : ''}</h4>${this.bigCard(p, { team: true, pick: true, footer: p.salary !== undefined ? dealTag(g, p) : '' })}</div>`;
       })
       .join('');
     const benchHtml = bench.length
@@ -378,6 +413,7 @@ export class FranchisePanel {
     const side = sel
       ? `<div class="fr-detail r-${RARITY_CLASS[sel.rarity]}">
           <div class="det-head"><span class="det-face r-${RARITY_CLASS[sel.rarity]}">${avatar(sel)}</span>${hex(overall(sel))}<div><small>${POSITION_NAMES[sel.position]} · ${sel.age} ans · ${sel.rarity}${sel.trait ? ` · ${esc(sel.trait)}` : ''}</small><h3>${esc(sel.name)}</h3></div></div>
+          ${sel.salary !== undefined ? contractLine(g, sel) : ''}
           <ul class="bars">${this.statBars(sel)}</ul>
           ${this.seasonLine(sel.id)}
           <p class="fr-hint">Clique sur un autre joueur pour l'échanger avec ${esc(split(sel.name)[1])}.</p>
@@ -385,7 +421,7 @@ export class FranchisePanel {
             ${g.trainingsLeft(sel) > 0
               ? `<button class="cta" data-act="train" data-id="${sel.id}">Entraîner · ${formatNumber(g.trainCost(sel))} $ <small>${g.trainingsLeft(sel)}/${TRAININGS_PER_SEASON}</small></button>`
               : `<button class="cta" disabled>Entraîné à fond cette saison</button>`}
-            ${g.state.roster.length > 5 ? `<button class="pill" data-act="release" data-id="${sel.id}">Libérer</button>` : ''}
+            ${g.state.roster.length > 5 ? `<button class="pill" data-act="release" data-id="${sel.id}" title="Indemnité : la moitié du salaire qu’il reste à lui verser">Libérer${g.releaseCost(sel) ? ` · ${formatNumber(g.releaseCost(sel))} $` : ''}</button>` : ''}
             <button class="pill" data-act="deselect">Fermer</button>
           </div>
         </div>`
@@ -399,11 +435,13 @@ export class FranchisePanel {
           </div>
         </div>`;
 
-    return `<div class="lineup">
+    return `${salaryRow(g, five, bench)}
+      <div class="lineup">
         <div class="row-label"><span>Titulaires</span><button class="pill small" data-act="auto" title="Le meilleur joueur à chaque poste">Auto</button></div>
         <div class="starters">${slots}</div>
       </div>
       <div class="bench-row"><div class="row-label"><span>Banc</span><small>${g.state.roster.length}/${MAX_ROSTER}</small></div><div class="benches">${benchHtml}</div></div>
+      ${tacticRow(g, five)}
       <div class="fr-bottom">
         <div class="overall">
           <h3>Note d'équipe</h3>
@@ -475,11 +513,15 @@ export class FranchisePanel {
       .map((p) =>
         this.bigCard(p, {
           team: false,
-          footer: `<ul class="bars mini">${this.statBars(p)}</ul><button class="cta" data-act="sign" data-id="${p.id}">Signer · ${formatNumber(g.signCost(p))} $</button>`,
+          footer: (() => {
+            const o = g.offer(p);
+            const capped = o.share > g.capRoom() + 1e-9;
+            return `<div class="fa-deal"><b>${perMin(g, o.share)}/min</b><small>${pctText(o.share)} des revenus · ${o.years} saison${o.years > 1 ? 's' : ''}</small></div><ul class="bars mini">${this.statBars(p)}</ul><button class="cta${capped ? ' poor' : ''}" data-act="sign" data-id="${p.id}">${capped ? 'Au-delà du plafond' : `Signer · ${formatNumber(g.signCost(p))} $`}</button>`;
+          })(),
         }),
       )
       .join('');
-    return `${draft}<div class="market-head"><div><h3>Agents libres</h3><p class="fr-hint">Effectif : ${g.state.roster.length}/${MAX_ROSTER}. Les nouveaux joueurs arrivent sur le banc.</p></div>
+    return `${draft}<div class="market-head"><div><h3>Agents libres</h3><p class="fr-hint">Effectif : ${g.state.roster.length}/${MAX_ROSTER} · marge sous le plafond : ${perMin(g, Math.max(0, g.capRoom()))}/min. Les nouveaux joueurs arrivent sur le banc, avec un contrat à la durée qu’ils préfèrent.</p></div>
         <button class="pill dark" data-act="scout">Nouveaux agents · ${formatNumber(this.scoutCost())} $</button></div>
       <div class="market">${cards || '<p class="fr-hint">Plus personne cette saison.</p>'}</div>`;
   }
