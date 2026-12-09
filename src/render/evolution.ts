@@ -100,8 +100,9 @@ export function decorate(group: THREE.Object3D, id: BuildingId, stars: number, s
   const flat = FLAT.includes(id);
 
   // ★1 : deux fanions aux coins avant, et un liseré aux couleurs de l'équipe au sol.
+  // Un fanion pour les petits bâtiments, deux pour les grands (sinon la ville devient une forêt de mâts).
   evo.add(flag(-half + 0.05, half - 0.05, 1.3 + size * 0.2));
-  evo.add(flag(half - 0.05, half - 0.05, 1.3 + size * 0.2, true));
+  if (size > 1) evo.add(flag(half - 0.05, half - 0.05, 1.3 + size * 0.2, true));
   evo.add(box(size * TILE - 0.2, 0.03, 0.08, M.team, 0, 0.1, half - 0.02, 0.01));
 
   // ★2 : panneau sur le toit (ou des gradins pour un terrain).
@@ -126,7 +127,7 @@ export function decorate(group: THREE.Object3D, id: BuildingId, stars: number, s
     for (const [w, d, x, z] of [[L, 0.06, 0, half + 0.02], [L, 0.06, 0, -half - 0.02], [0.06, L, half + 0.02, 0], [0.06, L, -half - 0.02, 0]] as const) {
       evo.add(box(w, 0.04, d, M.led, x, 0.13, z, 0.01));
     }
-    for (const sx of [-1, 1]) {
+    for (const sx of size > 1 ? [-1, 1] : []) {
       const h = 2.0 + size * 0.3;
       evo.add(cyl(0.045, h, M.pole, sx * (half - 0.1), 0, -half + 0.1, 8));
       const head = box(0.42, 0.22, 0.12, M.pole, sx * (half - 0.1), h, -half + 0.1, 0.03);

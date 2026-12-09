@@ -1051,3 +1051,4 @@ h3.sec { margin: 4px 0 0; }
 .keys-group kbd { min-width: 26px; height: 26px; padding: 0 7px; border-radius: 7px; background: var(--ink); color: #fff; font: 800 14px/26px var(--display); text-align: center; box-shadow: 0 2px 0 rgba(13, 18, 22, 0.35); }
 .keys-group .to { font-size: 11px; color: var(--muted); }
 @media (max-width: 640px) { .keys-groups { grid-template-columns: 1fr; } }
+.bld-card .bact + .bact .pill { flex: 1 1 100%; }
