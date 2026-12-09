@@ -227,11 +227,12 @@ export class FranchisePanel {
         const r = g.sign(id);
         if (r === 'money') this.toast('Pas assez de dollars pour ce contrat', 'bad');
         if (r === 'full') this.toast(`Effectif complet (${MAX_ROSTER} joueurs max) : libère un joueur`, 'bad');
+        if (r === 'cap') this.toast('Plafond salarial atteint : libère un joueur ou attends la fin d’un contrat', 'bad');
         if (r === 'ok') this.toast('Contrat signé !', 'good');
         break;
       }
       case 'release':
-        if (!g.release(id)) this.toast('Il faut garder au moins 5 joueurs', 'bad');
+        if (!g.release(id)) this.toast(g.state.roster.length <= 5 ? 'Il faut garder au moins 5 joueurs' : 'Pas assez de dollars pour l’indemnité de départ', 'bad');
         else this.selected = null;
         break;
       case 'scout':

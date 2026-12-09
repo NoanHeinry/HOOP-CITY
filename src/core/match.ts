@@ -1,4 +1,5 @@
 import { overall, type Player, type Position } from './players';
+import type { Tactic } from './tactics';
 
 /**
  * Moteur de match action par action : chaque possession produit un tir, une perte de balle
@@ -48,7 +49,12 @@ export interface Lineup {
   /** Les 5 titulaires d'abord, puis les remplaçants. */
   players: Player[];
   rating: number;
+  /** Réglages tactiques : changent le rythme, la part de tirs à 3 points et les pertes de balle. */
+  tactic?: Tactic;
 }
+
+/** Durée moyenne d'une possession selon le rythme choisi. */
+const PACE_TIME = { lent: 1.12, normal: 1, rapide: 0.88 } as const;
 
 export interface GameSim {
   score: [number, number];
@@ -116,6 +122,7 @@ interface OnCourt {
 
 interface TeamLive {
   side: Side;
+  tactic: Tactic | undefined;
   live: OnCourt[];
   avg: Record<'tir' | 'defense' | 'passe' | 'rebond' | 'physique', number>;
 }
@@ -139,7 +146,7 @@ function prepare(side: Side, team: Lineup, rnd: () => number): TeamLive {
     x.line.min = mins[live.indexOf(x)];
     x.usage = x.share * edgeWeight(x.p.stats.tir, avg.tir, 45) * edgeWeight(overall(x.p), ovr, 40) * USAGE[x.p.position];
   }
-  return { side, live, avg };
+  return { side, tactic: team.tactic, live, avg };
 }
 
 function pick(rnd: () => number, list: OnCourt[], weight: (x: OnCourt) => number, not?: OnCourt): OnCourt {
@@ -180,6 +187,7 @@ function spot(rnd: () => number, zone: 'rim' | 'mid' | 'three'): [number, number
 export function playGame(rnd: () => number, home: Lineup, away: Lineup, log = false): GameSim {
   const teams: [TeamLive, TeamLive] = [prepare(0, home, rnd), prepare(1, away, rnd)];
   const edge = home.rating - away.rating + HOME_EDGE;
+  const pace = ((PACE_TIME[home.tactic?.pace ?? 'normal'] + PACE_TIME[away.tactic?.pace ?? 'normal']) / 2);
   const score: [number, number] = [0, 0];
   const periods: [number[], number[]] = [[0], [0]];
   const events: Ev[] | null = log ? [] : null;
@@ -202,12 +210,13 @@ export function playGame(rnd: () => number, home: Lineup, away: Lineup, log = fa
     const def = teams[(1 - o) as Side];
     const adv = o === 0 ? edge : -edge;
     // Perte de balle : plus fréquente face à une bonne défense, moins avec de bons passeurs.
-    const tovRate = 0.128 - adv * 0.0012 + (def.avg.defense - off.avg.passe) * 0.0012;
+    const press = def.tactic?.defense === 'pressing';
+    const tovRate = 0.128 - adv * 0.0012 + (def.avg.defense - off.avg.passe) * 0.0012 + (press ? 0.025 : 0);
     if (rnd() < tovRate) {
       const h = pick(rnd, off.live, (x) => x.share * HANDLE[x.p.position] * (1.6 - rel(x.p.stats.passe, off.avg.passe) * 0.6));
       h.line.tov++;
       let thief = 0;
-      if (rnd() < 0.55) {
+      if (rnd() < (press ? 0.7 : 0.55)) {
         const s = pick(rnd, def.live, (x) => x.share * edgeWeight(x.p.stats.defense, def.avg.defense) * HANDLE[x.p.position]);
         s.line.stl++;
         thief = s.p.id;
@@ -218,9 +227,14 @@ export function playGame(rnd: () => number, home: Lineup, away: Lineup, log = fa
     for (let attempt = 0; attempt < 4; attempt++) {
       const sh = pick(rnd, off.live, (x) => x.usage);
       const putback = attempt > 0 && rnd() < 0.55;
-      const threeRate = clamp(THREE_RATE[sh.p.position] + (sh.p.stats.tir - off.avg.tir) * 0.008, 0.02, 0.7) * (putback ? 0.25 : 1);
-      const zone = rnd() < threeRate ? 'three' : putback || rnd() < RIM_RATE[sh.p.position] ? 'rim' : 'mid';
-      const base = zone === 'three' ? 0.352 : zone === 'rim' ? 0.6 : 0.415;
+      const style = off.tactic?.offense;
+      const threeMul = (style === 'trois' ? 1.3 : style === 'raquette' ? 0.7 : 1) * (def.tactic?.defense === 'zone' ? 1.1 : 1);
+      const threeRate = clamp((THREE_RATE[sh.p.position] + (sh.p.stats.tir - off.avg.tir) * 0.008) * threeMul, 0.02, 0.75) * (putback ? 0.25 : 1);
+      const rimRate = Math.min(0.9, RIM_RATE[sh.p.position] * (style === 'raquette' ? 1.25 : 1));
+      const zone = rnd() < threeRate ? 'three' : putback || rnd() < rimRate ? 'rim' : 'mid';
+      // Tactiques : plus de tirs à 3 points (un peu plus contestés), plus de jeu au cercle (raquette encombrée),
+      // ou un pressing qui, une fois passé, laisse des tirs ouverts.
+      const base = (zone === 'three' ? (style === 'trois' ? 0.342 : 0.352) : zone === 'rim' ? (style === 'raquette' ? 0.58 : 0.6) : 0.415) + (press ? 0.015 : 0);
       const skill = (sh.p.stats.tir - off.avg.tir) * (zone === 'rim' ? 0.0015 : 0.003) + (zone === 'rim' ? (sh.p.stats.physique - off.avg.physique) * 0.002 : 0);
       const prob = clamp(base + skill + adv * SHOT_EDGE, 0.15, 0.85);
       const foulRate = zone === 'three' ? 0.016 : zone === 'rim' ? 0.25 : 0.08;
@@ -297,7 +311,7 @@ export function playGame(rnd: () => number, home: Lineup, away: Lineup, log = fa
       // Possession alternée à chaque période.
       side = (period % 2 === 0 ? first : 1 - first) as Side;
     }
-    t = Math.min(end - 0.5, t + 7 + rnd() * 17);
+    t = Math.min(end - 0.5, t + (7 + rnd() * 17) * pace);
     possession(side);
     side = (1 - side) as Side;
   }

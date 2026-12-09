@@ -25,6 +25,14 @@ export interface Player {
   drafted?: { season: number; pick: number };
   /** Séances d'entraînement faites cette saison (limitées par TRAININGS_PER_SEASON). */
   trained?: number;
+  /** Salaire : part des revenus de la ville (0,015 = 1,5 %), fixée pour la durée du contrat. */
+  salary?: number;
+  /** Saisons de contrat restantes, celle en cours comprise (1 = dernière saison). */
+  contract?: number;
+  /** Contrat rookie (joueur drafté). */
+  rookie?: boolean;
+  /** Choix pour un contrat qui se termine : durée de la prolongation, 0 = libérer. */
+  decision?: number;
 }
 
 /** Séances d'entraînement par joueur et par saison : la note monte au rythme des saisons, pas seulement de l'argent. */

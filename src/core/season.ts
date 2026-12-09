@@ -1,6 +1,7 @@
 import names from '../data/names.json';
-import { generatePlayer, overall, POSITIONS, starters, teamRating, TIER_LEVEL, type Player } from './players';
+import { generatePlayer, overall, POSITIONS, STAT_KEYS, starters, teamRating, TIER_LEVEL, type Player, type StatKey } from './players';
 import { emptyLine, playGame, playerOfGame, type BoxLine, type Ev, type GameSim, type Lineup } from './match';
+import { DEFAULT_TACTIC, STYLE_STATS, STYLE_TACTIC, STYLES, styleOfRoster, tacticEdge, type Style, type TacticEdge } from './tactics';
 
 export const LEAGUES = ['Ligue de quartier', 'Ligue régionale', 'Nationale B', 'Nationale A', 'Ligue Urbaine de Basket'];
 export const TEAM_NAME = names.teamName;
@@ -31,6 +32,8 @@ export interface Club {
   form: string;
   /** Effectif des adversaires (vide pour ton équipe : c'est celui de la franchise). */
   roster: Player[];
+  /** Style de jeu (adversaires) ; déduit de l'effectif pour les saisons d'avant les tactiques. */
+  style?: Style;
 }
 
 /** Un match de la ligue, résumé. */
@@ -134,13 +137,30 @@ function roundRobin(n: number): [number, number][][] {
   return [...rounds, ...rounds.map((pairs) => pairs.map(([a, b]) => [b, a] as [number, number]))];
 }
 
-/** Effectif adverse : un joueur par poste et trois remplaçants, autour du niveau visé. */
-function opponentRoster(rnd: () => number, club: number, level: number): Player[] {
+const OVR_WEIGHT: Record<StatKey, number> = { tir: 0.3, defense: 0.2, passe: 0.15, rebond: 0.15, physique: 0.2 };
+
+/** Renforce les qualités du style et retire un peu ailleurs : la note du joueur ne bouge presque pas. */
+function applyStyle(p: Player, style: Style): void {
+  const add = STYLE_STATS[style];
+  let gain = 0;
+  let rest = 0;
+  for (const k of STAT_KEYS) {
+    if (add[k]) gain += add[k]! * OVR_WEIGHT[k];
+    else rest += OVR_WEIGHT[k];
+  }
+  const cut = Math.round(gain / rest);
+  for (const k of STAT_KEYS) p.stats[k] = Math.max(1, Math.min(99, p.stats[k] + (add[k] ?? -cut)));
+}
+
+/** Effectif adverse : un joueur par poste et trois remplaçants, autour du niveau visé, marqués par le style du club. */
+function opponentRoster(rnd: () => number, club: number, level: number, style: Style): Player[] {
   const roster: Player[] = [];
   for (let i = 0; i < 8; i++) {
     // Ids négatifs : jamais confondus avec ceux de ta franchise.
     const id = -(club * 10 + i + 1);
-    roster.push(generatePlayer(rnd, id, i < 5 ? level : level - 4, i < 5 ? POSITIONS[i] : undefined));
+    const p = generatePlayer(rnd, id, i < 5 ? level : level - 4, i < 5 ? POSITIONS[i] : undefined);
+    applyStyle(p, style);
+    roster.push(p);
   }
   return roster;
 }
@@ -149,14 +169,22 @@ export function createSeason(rnd: () => number, number: number, tier: number, my
   const cities = new Set<number>();
   const nicks = new Set<number>();
   const clubs: Club[] = [{ name: TEAM_NAME, nick: 'Hoopers', abbr: TEAM_ABBR, color: TEAM_COLOR, rating: myRating, wins: 0, losses: 0, pf: 0, pa: 0, form: '', roster: [] }];
+  // Chaque style est présent au moins une fois dans la ligue.
+  const styles = [...STYLES, ...STYLES];
+  for (let i = styles.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [styles[i], styles[j]] = [styles[j], styles[i]];
+  }
   while (clubs.length < 8) {
     const c = Math.floor(rnd() * names.cities.length);
     const n = Math.floor(rnd() * names.nicknames.length);
     if (cities.has(c) || nicks.has(n)) continue;
     cities.add(c);
     nicks.add(n);
-    const target = TIER_LEVEL[tier] + (rnd() - 0.4) * 14;
-    const roster = opponentRoster(rnd, clubs.length, Math.round(target - 4));
+    // La ligue de quartier reste accueillante ; au-dessus, les clubs sont un peu plus forts (la tactique compte).
+    const target = TIER_LEVEL[tier] + (rnd() - (tier === 0 ? 0.4 : 0.3)) * 14;
+    const style = styles[clubs.length - 1];
+    const roster = opponentRoster(rnd, clubs.length, Math.round(target - 4), style);
     clubs.push({
       name: `${names.nicknames[n]} de ${names.cities[c]}`,
       nick: names.nicknames[n],
@@ -169,6 +197,7 @@ export function createSeason(rnd: () => number, number: number, tier: number, my
       pa: 0,
       form: '',
       roster,
+      style,
     });
   }
   return { number, tier, clubs, rounds: roundRobin(8), round: 0, phase: 'saison', champion: null, bracket: null, games: [], details: [], stats: {}, night: [], awards: null };
@@ -189,11 +218,21 @@ export function myRank(s: Season): number {
   return standings(s).indexOf(ME) + 1;
 }
 
-/** Composition d'un club adverse : ses 5 meilleurs titulaires, puis le banc. */
+/** Style de jeu d'un club adverse. */
+export function clubStyle(c: Club): Style {
+  return c.style ?? styleOfRoster(starters(c.roster));
+}
+
+/** Composition d'un club adverse : ses 5 meilleurs titulaires, puis le banc, et la tactique de son style. */
 export function clubLineup(c: Club): Lineup {
   const five = starters(c.roster);
   const bench = c.roster.filter((p) => !five.includes(p)).sort((a, b) => overall(b) - overall(a));
-  return { players: [...five, ...bench], rating: c.rating };
+  return { players: [...five, ...bench], rating: c.rating, tactic: STYLE_TACTIC[clubStyle(c)] };
+}
+
+/** Effet de ta tactique contre un club (style adverse et accord avec ton effectif). */
+export function matchupEdge(me: Lineup, opp: Club): TacticEdge {
+  return tacticEdge(me.players.slice(0, 5), me.players.slice(5), me.tactic ?? DEFAULT_TACTIC, clubStyle(opp));
 }
 
 /** Prochain match de l'équipe du joueur : adversaire, domicile ou non, et tour. */
@@ -227,7 +266,9 @@ function addLine(s: Season, club: number, l: BoxLine, age: number): void {
 /** Joue un match, met à jour le classement et les statistiques, et garde le détail si c'est le tien. */
 function playOne(s: Season, rnd: () => number, h: number, a: number, stage: Stage, me: Lineup, ages: Map<number, number>): { index: number; sim: GameSim } {
   const mine = h === ME || a === ME;
-  const lineup = (i: number) => (i === ME ? me : clubLineup(s.clubs[i]));
+  // Ta note du match : celle de l'effectif, plus ou moins l'effet de ta tactique contre ce club.
+  const mineRated = mine ? { ...me, rating: me.rating + matchupEdge(me, s.clubs[h === ME ? a : h]).total } : me;
+  const lineup = (i: number) => (i === ME ? mineRated : clubLineup(s.clubs[i]));
   const sim = playGame(rnd, lineup(h), lineup(a), mine);
   const [hs, as] = sim.score;
   if (stage === 'saison') {

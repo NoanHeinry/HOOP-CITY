@@ -9,7 +9,9 @@ import { age, generatePlayer, overall, POSITIONS, starters, teamRating, TIER_LEV
 import { emptyUpgrades, trophiesFor, UPGRADES, type UpgradeId, type Upgrades } from './prestige';
 import { bestAvailable, createDraft, myPickNumber, pickFor, runAiPicks, type Draft } from './draft';
 import { gameScore, playerOfGame, type BoxLine, type Lineup } from './match';
-import { AWARD_NAMES, createSeason, LEAGUES, ME, myRank, playNext, winner, type AwardKind, type Club, type GameRecord, type Season, type Stage } from './season';
+import { AWARD_NAMES, clubStyle, createSeason, LEAGUES, matchupEdge, ME, myRank, nextFixture, playNext, winner, type AwardKind, type Club, type GameRecord, type Season, type Stage } from './season';
+import { bestTactic, DEFAULT_TACTIC, sameTactic, tacticEdge as edgeOf, type Dim, type Style, type Tactic, type TacticEdge } from './tactics';
+import { BUYOUT_RATE, demand, marketShare, MAX_YEARS, payroll, payrollCost, preferredYears, ROOKIE_SHARE, ROOKIE_YEARS, SALARY_CAP, setContract } from './contracts';
 
 /** Côté de la carte entière, en cases (plusieurs quartiers séparés par l'eau). */
 export const GRID_SIZE = BALANCE.mapSize;
@@ -18,6 +20,8 @@ export const TEAM_UNLOCK_FANS = 100;
 /** Secondes entre deux matchs. */
 export const MATCH_INTERVAL = 45;
 export const MAX_ROSTER = 10;
+/** Durée d'une saison (14 journées et 2 tours de playoffs), pour les indemnités de départ. */
+export const SEASON_SECONDS = 16 * MATCH_INTERVAL;
 export const OFFLINE_BASE_HOURS = 8;
 
 /** Tout ce qui doit être sauvegardé. */
@@ -37,6 +41,8 @@ export interface GameState {
   /** Titulaires choisis à la main (5 identifiants, du meneur au pivot) ; vide = choix automatique. */
   lineup: number[];
   freeAgents: Player[];
+  /** Réglages tactiques de ton équipe. */
+  tactic: Tactic;
   season: Season | null;
   /** Draft de fin de saison (gardée après coup pour voir les résultats). */
   draft: Draft | null;
@@ -150,9 +156,15 @@ export function costOf(id: BuildingId, owned: number): number {
 }
 
 export interface Rates {
+  /** Revenus nets : salaires des joueurs déduits. */
   dollarsPerSec: number;
   fansPerSec: number;
   multiplier: number;
+  /** Revenus de la ville avant salaires. */
+  grossPerSec: number;
+  /** Masse salariale (part des revenus) et ce qu'elle coûte vraiment, taxe de luxe comprise. */
+  payroll: number;
+  payrollCost: number;
 }
 
 /** Multiplicateur global : marketing (prestige) × radios × hype des victoires. */
@@ -170,7 +182,11 @@ export function ratesOf(state: GameState): Rates {
   const city = cityOutput(state.placements);
   const dollarsPerSec = state.fans * BALANCE.dollarsPerFan + city.dollarsPerSec;
   const multiplier = multiplierOf(state);
-  return { dollarsPerSec: dollarsPerSec * multiplier, fansPerSec: city.fansPerSec * multiplier, multiplier };
+  const gross = dollarsPerSec * multiplier;
+  // Les salaires ne comptent qu'une fois l'équipe fondée (la légende gardée attend sans être payée).
+  const pay = state.season ? payroll(state.roster) : 0;
+  const cost = payrollCost(pay);
+  return { dollarsPerSec: gross * (1 - cost), fansPerSec: city.fansPerSec * multiplier, multiplier, grossPerSec: gross, payroll: pay, payrollCost: cost };
 }
 
 export function newGameState(keep?: Pick<GameState, 'trophies' | 'upgrades' | 'relocations' | 'rng' | 'objective'> & Partial<Pick<GameState, 'history' | 'records' | 'achievements' | 'playTime'>>): GameState {
@@ -187,6 +203,7 @@ export function newGameState(keep?: Pick<GameState, 'trophies' | 'upgrades' | 'r
     roster: [],
     lineup: [],
     freeAgents: [],
+    tactic: { ...DEFAULT_TACTIC },
     season: null,
     draft: null,
     tier: 0,
@@ -235,6 +252,8 @@ export class Game {
     // Saison d'une ancienne version (sans statistiques ni effectifs adverses) : on la recommence.
     const s = state.season as Season | null;
     if (s && !Array.isArray(s.games)) state.season = createSeason(this.rnd(), s.number, s.tier, this.rating());
+    // Partie d'avant les contrats : chaque joueur reçoit un contrat au prix du marché (1 à 3 saisons).
+    if (state.season) for (const p of state.roster) if (p.salary === undefined) setContract(p, marketShare(p, state.tier), 1 + (Math.abs(p.id) % 3));
   }
 
   /** Nouveau tirage aléatoire reproductible. */
@@ -496,7 +515,10 @@ export class Game {
 
   private foundTeam(): void {
     // La légende gardée au déménagement (bonus « Légende de la franchise ») rejoint les nouveaux.
-    this.state.roster = [...this.state.roster, ...POSITIONS.map((pos) => this.newPlayer(TIER_LEVEL[0] - 4, pos))];
+    const founders = POSITIONS.map((pos) => this.newPlayer(TIER_LEVEL[0] - 4, pos));
+    founders.forEach((p, i) => setContract(p, marketShare(p, 0), 1 + (i % 3)));
+    for (const p of this.state.roster) if (p.salary === undefined) setContract(p, Math.min(0.04, marketShare(p, 0)), 2);
+    this.state.roster = [...this.state.roster, ...founders];
     this.autoLineup();
     this.refreshFreeAgents();
     // Après un déménagement, la numérotation des saisons continue (palmarès commun).
@@ -550,15 +572,28 @@ export class Game {
     return Math.ceil(20 * Math.pow(1.08, overall(p)) * Math.pow(2, this.state.tier));
   }
 
-  sign(playerId: number): 'ok' | 'money' | 'full' | 'missing' {
+  /** Durée et salaire proposés à un agent libre : sa durée préférée, au prix du marché. */
+  offer(p: Player, years = preferredYears(p)): { years: number; share: number } {
+    return { years, share: demand(p, this.state.tier, years) };
+  }
+
+  /** Place sous le plafond pour signer un agent libre (au-delà, seuls les rookies de la draft peuvent arriver). */
+  capRoom(): number {
+    return SALARY_CAP - this.payroll();
+  }
+
+  sign(playerId: number, years?: number): 'ok' | 'money' | 'full' | 'missing' | 'cap' {
     const i = this.state.freeAgents.findIndex((x) => x.id === playerId);
     if (i < 0) return 'missing';
     if (this.state.roster.length >= MAX_ROSTER) return 'full';
     const p = this.state.freeAgents[i];
+    if (this.offer(p, years).share > this.capRoom() + 1e-9) return 'cap';
     const cost = this.signCost(p);
     if (this.state.dollars < cost) return 'money';
     this.state.dollars -= cost;
     this.state.freeAgents.splice(i, 1);
+    const o = this.offer(p, years);
+    setContract(p, o.share, o.years);
     this.state.roster.push(p);
     this.changed();
     return 'ok';
@@ -592,9 +627,158 @@ export class Game {
     this.changed();
   }
 
+  /** Indemnité pour libérer un joueur sous contrat : la moitié du salaire qu'il reste à lui verser. */
+  releaseCost(p: Player): number {
+    if (!this.state.season || p.salary === undefined) return 0;
+    const s = this.state.season;
+    // Saison finie : seuls les contrats qui continuent comptent.
+    const seasons = s.phase === 'terminée' ? (p.contract ?? 1) - 1 : (p.contract ?? 1) - (s.games.length ? 0.5 : 0);
+    return Math.ceil(BUYOUT_RATE * p.salary * this.rates().grossPerSec * SEASON_SECONDS * Math.max(0, seasons));
+  }
+
   release(playerId: number): boolean {
     if (this.state.roster.length <= 5) return false;
-    this.state.roster = this.state.roster.filter((p) => p.id !== playerId);
+    const p = this.state.roster.find((x) => x.id === playerId);
+    if (!p) return false;
+    const cost = this.releaseCost(p);
+    if (this.state.dollars < cost) return false;
+    this.state.dollars -= cost;
+    this.state.roster = this.state.roster.filter((x) => x.id !== playerId);
+    this.changed();
+    return true;
+  }
+
+  // ---------- Salaires et contrats ----------
+
+  /** Masse salariale actuelle (part des revenus). */
+  payroll(): number {
+    return payroll(this.state.roster);
+  }
+
+  salaryCap(): number {
+    return SALARY_CAP;
+  }
+
+  /** Ce que coûte un salaire, en dollars par minute, avec les revenus actuels de la ville. */
+  perMinute(share: number): number {
+    return share * this.rates().grossPerSec * 60;
+  }
+
+  /** Ligue de la saison prochaine (montée si l'équipe vient d'être championne). */
+  nextTier(): number {
+    const s = this.state.season;
+    const up = s?.phase === 'terminée' && s.champion === ME && this.state.tier < LEAGUES.length - 1;
+    return this.state.tier + (up ? 1 : 0);
+  }
+
+  /** Joueurs dans la dernière saison de leur contrat. */
+  expiring(): Player[] {
+    return this.state.roster.filter((p) => (p.contract ?? 1) <= 1);
+  }
+
+  /** Les contrats qui se terminent se décident entre la fin de la saison et la suivante. */
+  contractsOpen(): boolean {
+    return this.state.season?.phase === 'terminée' && this.expiring().length > 0;
+  }
+
+  /** Salaire demandé pour prolonger de `years` saisons (au niveau de la ligue de la saison prochaine). */
+  renewalDemand(p: Player, years = preferredYears(p)): number {
+    return demand(p, this.nextTier(), years);
+  }
+
+  /** Choix pour un contrat qui se termine : prolonger `years` saisons, ou 0 pour libérer (gratuit). */
+  setDecision(playerId: number, years: number): boolean {
+    const p = this.state.roster.find((x) => x.id === playerId);
+    if (!p || (p.contract ?? 1) > 1 || years < 0 || years > MAX_YEARS) return false;
+    if (years === 0) {
+      const staying = this.state.roster.filter((x) => x !== p && x.decision !== 0).length;
+      if (staying < 5) return false;
+    }
+    p.decision = Math.round(years);
+    this.changed();
+    return true;
+  }
+
+  /** Masse salariale de la saison prochaine, d'après les choix faits (sans choix : prolongation à la demande du joueur). */
+  nextPayroll(): number {
+    let total = 0;
+    for (const p of this.state.roster) {
+      if ((p.contract ?? 1) > 1) total += p.salary ?? 0;
+      else if (p.decision !== 0) total += this.renewalDemand(p, p.decision || preferredYears(p));
+    }
+    return total;
+  }
+
+  /** Fin de saison : les contrats avancent d'une saison, ceux qui se terminent sont prolongés ou libérés. */
+  private settleContracts(): void {
+    let renewed = 0;
+    let released = 0;
+    const tier = this.nextTier();
+    const keep: Player[] = [];
+    for (const p of this.state.roster) {
+      const left = p.contract ?? 1;
+      if (left > 1) {
+        p.contract = left - 1;
+        keep.push(p);
+      } else if (p.decision === 0) {
+        released++;
+      } else {
+        const years = p.decision || preferredYears(p);
+        setContract(p, demand(p, tier, years), years);
+        renewed++;
+        keep.push(p);
+      }
+    }
+    this.state.roster = keep;
+    if (renewed || released) {
+      const parts = [renewed ? `${renewed} prolongé${renewed > 1 ? 's' : ''}` : '', released ? `${released} libéré${released > 1 ? 's' : ''}` : ''].filter(Boolean);
+      this.events.push({ kind: 'team', text: `Contrats : ${parts.join(', ')}. Masse salariale : ${Math.round(this.payroll() * 1000) / 10} % des revenus.` });
+    }
+  }
+
+  // ---------- Tactique ----------
+
+  setTactic<D extends Dim>(dim: D, value: Tactic[D]): void {
+    if (this.state.tactic[dim] === value) return;
+    this.state.tactic = { ...this.state.tactic, [dim]: value };
+    this.changed();
+  }
+
+  /** Prochain adversaire de ton équipe (null hors saison). */
+  nextOpponent(): Club | null {
+    const s = this.state.season;
+    const fx = s ? nextFixture(s) : null;
+    return s && fx ? s.clubs[fx.opp] : null;
+  }
+
+  opponentStyle(): Style | null {
+    const c = this.nextOpponent();
+    return c ? clubStyle(c) : null;
+  }
+
+  /** Effet de ta tactique contre le prochain adversaire (ou sans adversaire : l'accord avec ton effectif seul). */
+  tacticEdge(tactic: Tactic = this.state.tactic): TacticEdge {
+    const c = this.nextOpponent();
+    const me = { ...this.lineup(), tactic };
+    if (c) return matchupEdge(me, c);
+    return edgeOf(me.players.slice(0, 5), me.players.slice(5), tactic, null);
+  }
+
+  /** Conseil du coach pour le prochain match : la meilleure tactique, si elle fait mieux que la tienne. */
+  advice(): { tactic: Tactic; gain: number } | null {
+    const c = this.nextOpponent();
+    if (!c) return null;
+    const me = this.lineup();
+    const best = bestTactic(me.players.slice(0, 5), me.players.slice(5), clubStyle(c), this.state.tactic);
+    if (sameTactic(best, this.state.tactic)) return null;
+    const gain = matchupEdge({ ...me, tactic: best }, c).total - matchupEdge(me, c).total;
+    return gain > 0 ? { tactic: best, gain } : null;
+  }
+
+  applyAdvice(): boolean {
+    const a = this.advice();
+    if (!a) return false;
+    this.state.tactic = { ...a.tactic };
     this.changed();
     return true;
   }
@@ -611,7 +795,7 @@ export class Game {
   lineup(): Lineup {
     const five = this.starters();
     const bench = this.state.roster.filter((p) => !five.includes(p)).sort((a, b) => overall(b) - overall(a));
-    return { players: [...five, ...bench], rating: this.rating() };
+    return { players: [...five, ...bench], rating: this.rating(), tactic: this.state.tactic };
   }
 
   playMatch(): void {
@@ -732,7 +916,10 @@ export class Game {
     if (playerId !== null && this.state.roster.length >= MAX_ROSTER) return 'full';
     const p = pickFor(d, playerId);
     if (playerId !== null && !p) return 'missing';
-    if (p) this.state.roster.push(p);
+    if (p) {
+      setContract(p, ROOKIE_SHARE, ROOKIE_YEARS, true);
+      this.state.roster.push(p);
+    }
     runAiPicks(d, this.rnd());
     // La nouvelle saison démarre peu après.
     this.state.nextMatchIn = Math.min(this.state.nextMatchIn, 8);
@@ -785,6 +972,7 @@ export class Game {
     this.state.stats.seasons++;
     this.state.history.push(this.summarize(s));
     if (this.state.history.length > 50) this.state.history.shift();
+    this.settleContracts();
     const champion = s.champion === ME;
     if (champion) {
       this.state.stats.titles++;
@@ -823,7 +1011,14 @@ export class Game {
     const best = [...old.roster].sort((a, b) => overall(b) - overall(a))[0];
     this.state = newGameState({ trophies: old.trophies + gained, upgrades: old.upgrades, relocations: old.relocations + 1, rng: old.rng, objective: old.objective, history: old.history, records: old.records, achievements: old.achievements, playTime: old.playTime });
     this.state.nextPlayerId = old.nextPlayerId;
-    if (old.upgrades.legacy > 0 && best) this.state.roster = [best];
+    if (old.upgrades.legacy > 0 && best) {
+      // La légende signe un nouveau contrat dans sa nouvelle ville (au moment où l'équipe est fondée).
+      delete best.salary;
+      delete best.contract;
+      delete best.rookie;
+      delete best.decision;
+      this.state.roster = [best];
+    }
     for (const p of [...this.grid.all()]) this.grid.remove(p.id);
     this.changed();
     this.checkObjectives();
