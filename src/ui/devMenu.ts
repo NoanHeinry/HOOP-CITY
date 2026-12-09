@@ -131,7 +131,7 @@ export class DevMenu {
     const st = g.state;
     const s = st.season;
     const draft = st.draft && !st.draft.done;
-    const wait = !s ? 'équipe pas encore fondée' : draft ? `draft · ${Math.ceil(st.draft!.timer)}\u00a0s` : `${s.phase === 'terminée' ? 'saison suivante' : 'prochain match'} dans ${Math.max(0, Math.ceil(st.nextMatchIn))}\u00a0s`;
+    const wait = !s ? 'équipe pas encore fondée' : g.matchReady() ? 'match prêt' : g.offseasonStep() ? 'intersaison' : draft ? `draft · ${Math.ceil(st.draft!.timer)}\u00a0s` : `${s.phase === 'terminée' ? 'saison suivante' : 'prochain match'} dans ${Math.max(0, Math.ceil(st.nextMatchIn))}\u00a0s`;
     const html = `<div><b class="money">${formatNumber(st.dollars)} $</b><b class="fans">${formatNumber(st.fans)} fans</b><b class="gold">${formatNumber(st.trophies)} trophées</b></div>
       <p>${LEAGUES[st.tier]}${s ? ` · saison ${s.number} (${s.phase})` : ''} · ${wait}</p>`;
     if (force || html !== this.lastStatus) {

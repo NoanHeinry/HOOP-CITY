@@ -71,7 +71,7 @@ export function frenzy(game: Game, seconds = 30): void {
   game.revision++;
 }
 
-/** Plus d'attente : prochain match, draft ou nouvelle saison au prochain pas de temps. */
+/** Plus d'attente : le repos entre deux matchs se termine (le match est prêt), le chrono de la draft aussi. */
 export function skipWait(game: Game): void {
   game.state.nextMatchIn = Math.min(game.state.nextMatchIn, 0.05);
   if (game.state.draft && !game.state.draft.done) game.state.draft.timer = Math.min(game.state.draft.timer, 0.05);
@@ -88,18 +88,19 @@ export function finishSeason(game: Game): number {
   return n;
 }
 
-/** Finit la saison, fait la draft (meilleur jeune dispo) et lance la saison suivante. */
+/** Finit la saison, valide les contrats, fait la draft (meilleur jeune dispo) et lance la saison suivante. */
 export function nextSeason(game: Game): boolean {
   const s = game.state.season;
   if (!s) return false;
   const number = s.number;
   finishSeason(game);
+  if (game.offseasonStep() === 'contracts') game.confirmContracts();
   const d = game.state.draft;
   if (d && !d.done) {
     const p = game.state.roster.length < MAX_ROSTER ? bestAvailable(d) : null;
     game.draftPick(p?.id ?? null);
   }
-  for (let i = 0; i < 3 && game.state.season && game.state.season.number === number; i++) game.playMatch();
+  if (!game.launchSeason()) for (let i = 0; i < 3 && game.state.season && game.state.season.number === number; i++) game.playMatch();
   return (game.state.season?.number ?? number) > number;
 }
 

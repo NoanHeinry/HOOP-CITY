@@ -24,7 +24,7 @@ import { BUYOUT_RATE, demand, marketShare, MAX_YEARS, payroll, payrollCost, pref
 export const GRID_SIZE = BALANCE.mapSize;
 /** Fans nécessaires pour fonder l'équipe. */
 export const TEAM_UNLOCK_FANS = 100;
-/** Secondes entre deux matchs. */
+/** Repos des joueurs entre deux matchs (s) : le match suivant n'est prêt qu'après. */
 export const MATCH_INTERVAL = 45;
 export const MAX_ROSTER = 10;
 /** Durée d'une saison (14 journées et 2 tours de playoffs), pour les indemnités de départ. */
@@ -87,7 +87,24 @@ export interface GameState {
   frenzy?: number;
   /** Identité de la franchise (ville, nom, couleurs, logo) ; null tant que le joueur ne l'a pas créée. */
   identity: TeamIdentity | null;
+  /** Matchs joués tout seuls (option débloquée par la première montée, voir autoUnlocked). */
+  autoPlay?: boolean;
+  /** Étapes de l'intersaison déjà faites une fois à la main : avant, le jeu attend le joueur, sans compte à rebours. */
+  learned?: Learned;
+  /** Saison dont les contrats ont été validés à la main. */
+  contractsDone?: number;
 }
+
+/** Ce que le joueur a déjà appris (gardé après un déménagement). */
+export interface Learned {
+  contracts?: boolean;
+  draft?: boolean;
+  /** Première intersaison terminée : ensuite, les comptes à rebours reprennent. */
+  offseason?: boolean;
+}
+
+/** Ce qui retient la nouvelle saison pendant l'intersaison. */
+export type OffseasonStep = 'contracts' | 'draft' | 'launch';
 
 /** Bonus d'un ballon d'or ramassé. */
 export type BallReward = { kind: 'dollars'; amount: number } | { kind: 'fans'; amount: number } | { kind: 'frenzy'; seconds: number };
@@ -172,6 +189,8 @@ export type GameEvent =
   | { kind: 'objective'; text: string; reward: number }
   | { kind: 'achievement'; id: string; name: string; text: string }
   | { kind: 'team'; text: string }
+  /** Le prochain match est prêt et attend que le joueur le lance. */
+  | { kind: 'ready'; text: string }
   | { kind: 'star'; text: string; placementId: number; buildingId: BuildingId; stars: number; name: string; dollars: number; fans: number; firstTime: boolean };
 
 export type BuildResult = { ok: true; placement: Placement } | { ok: false; reason: 'locked' | 'money' | 'space' };
@@ -252,7 +271,7 @@ export function ratesOf(state: GameState): Rates {
   return { dollarsPerSec: gross * (1 - cost), fansPerSec: city.fansPerSec * multiplier, multiplier, grossPerSec: gross, payroll: pay, payrollCost: cost, seats: city.seats, ticketsPerSec: tickets };
 }
 
-export function newGameState(keep?: Pick<GameState, 'trophies' | 'upgrades' | 'relocations' | 'rng' | 'objective'> & Partial<Pick<GameState, 'history' | 'records' | 'achievements' | 'playTime' | 'album' | 'identity'>>): GameState {
+export function newGameState(keep?: Pick<GameState, 'trophies' | 'upgrades' | 'relocations' | 'rng' | 'objective'> & Partial<Pick<GameState, 'history' | 'records' | 'achievements' | 'playTime' | 'album' | 'identity' | 'learned'>>): GameState {
   const upgrades = keep?.upgrades ?? emptyUpgrades();
   return {
     dollars: BALANCE.startDollars + 500 * upgrades.capital,
@@ -291,6 +310,7 @@ export function newGameState(keep?: Pick<GameState, 'trophies' | 'upgrades' | 'r
     ballIn: BALL_MIN,
     frenzy: 0,
     identity: keep?.identity ?? null,
+    learned: keep?.learned ?? {},
   };
 }
 
@@ -601,14 +621,12 @@ export class Game {
     this.tickBall(dt);
     if (!this.teamFounded() && this.state.fans >= TEAM_UNLOCK_FANS) this.foundTeam();
     const d = this.state.draft;
-    if (d && !d.done) {
+    // La première draft n'a pas de compte à rebours : le jeu attend ton choix.
+    if (d && !d.done && this.learned().draft) {
       d.timer -= dt;
       if (d.timer <= 0) this.autoDraft();
     }
-    if (this.state.season) {
-      this.state.nextMatchIn -= dt;
-      if (this.state.nextMatchIn <= 0) this.playMatch();
-    }
+    this.tickMatches(dt);
     this.checkObjectives();
     this.achievementClock += dt;
     if (this.achievementClock >= 1) {
@@ -618,6 +636,69 @@ export class Game {
   }
 
   private achievementClock = 0;
+
+  // ---------- Matchs lancés à la main ----------
+
+  /**
+   * Les joueurs se reposent MATCH_INTERVAL secondes, puis le match attend le joueur
+   * (ou se joue tout seul si les matchs automatiques sont débloqués et activés).
+   * Rien ne bouge tant que l'équipe n'a pas d'identité. Entre deux saisons, tout reste automatique.
+   */
+  private tickMatches(dt: number): void {
+    const s = this.state.season;
+    // Première intersaison guidée : le temps des matchs ne s'écoule pas, le joueur lance la saison.
+    if (!s || this.state.identity === null || this.offseasonStep()) return;
+    const wasResting = this.state.nextMatchIn > 0;
+    this.state.nextMatchIn = Math.max(0, this.state.nextMatchIn - dt);
+    if (this.state.nextMatchIn > 0) return;
+    if (s.phase === 'terminée' || this.autoOn()) {
+      this.playMatch();
+      return;
+    }
+    if (wasResting) {
+      const opp = this.nextOpponent();
+      this.events.push({ kind: 'ready', text: opp ? `Match prêt contre les ${opp.nick}` : 'Match prêt' });
+      this.changed();
+    }
+  }
+
+  /** Les matchs automatiques se débloquent à la première montée de ligue (et restent après un déménagement). */
+  autoUnlocked(): boolean {
+    return this.state.tier > 0 || this.state.stats.titles > 0 || this.state.relocations > 0;
+  }
+
+  autoOn(): boolean {
+    return !!this.state.autoPlay && this.autoUnlocked();
+  }
+
+  setAutoPlay(on: boolean): boolean {
+    if (on && !this.autoUnlocked()) return false;
+    this.state.autoPlay = on;
+    this.changed();
+    return true;
+  }
+
+  /** Pourquoi le prochain match ne peut pas encore se jouer (null = il est prêt). */
+  matchBlocker(): 'team' | 'identity' | 'offseason' | 'draft' | 'rest' | null {
+    const s = this.state.season;
+    if (!s) return 'team';
+    if (this.state.identity === null) return 'identity';
+    if (this.draftOpen()) return 'draft';
+    if (s.phase === 'terminée') return 'offseason';
+    if (this.state.nextMatchIn > 0) return 'rest';
+    return null;
+  }
+
+  matchReady(): boolean {
+    return this.matchBlocker() === null;
+  }
+
+  /** Le joueur lance son match (depuis l'avant-match). */
+  playNextMatch(): boolean {
+    if (!this.matchReady()) return false;
+    this.playMatch();
+    return true;
+  }
 
   // ---------- Ballons d'or ----------
 
@@ -721,7 +802,10 @@ export class Game {
   /** Enregistre l'identité choisie dans l'éditeur ; la saison en cours prend le nouveau nom. */
   setIdentity(raw: TeamIdentity): void {
     const id = sanitizeIdentity(raw)!;
+    const first = this.state.identity === null;
     this.state.identity = id;
+    // Équipe tout juste créée : le premier match est prêt tout de suite.
+    if (first && this.state.season && this.state.season.games.length === 0) this.state.nextMatchIn = 0;
     const info = myClubInfo(id);
     if (this.state.season) {
       Object.assign(this.state.season.clubs[ME], info);
@@ -754,7 +838,9 @@ export class Game {
     const last = this.state.history[this.state.history.length - 1];
     this.state.season = createSeason(this.rnd(), (last?.number ?? 0) + 1, this.state.tier, this.rating(), this.identity());
     this.state.nextMatchIn = MATCH_INTERVAL;
-    this.events.push({ kind: 'team', text: `Ton équipe est fondée ! Premier match de ${LEAGUES[0]} dans ${MATCH_INTERVAL} s.` });
+    // Sans identité (première ville), l'éditeur s'ouvre et le premier match attend qu'elle soit créée.
+    if (this.state.identity) this.state.nextMatchIn = 0;
+    this.events.push({ kind: 'team', text: `Ton équipe est fondée ! Ton premier match de ${LEAGUES[0]} est prêt : lance-le depuis la Franchise.` });
     this.changed();
   }
 
@@ -1219,6 +1305,52 @@ export class Game {
     return b.final !== null && (s.games[b.final].home === ME || s.games[b.final].away === ME) ? 'finale' : 'demi-finale';
   }
 
+  // ---------- Intersaison guidée ----------
+
+  learned(): Learned {
+    return this.state.learned ?? {};
+  }
+
+  private learn(key: keyof Learned): void {
+    this.state.learned = { ...this.learned(), [key]: true };
+  }
+
+  /** Première intersaison : le jeu attend le joueur à chaque étape, sans compte à rebours. */
+  guidedOffseason(): boolean {
+    return this.state.season?.phase === 'terminée' && !this.learned().offseason;
+  }
+
+  /**
+   * Ce qui retient la nouvelle saison : contrats à valider (la première fois), draft ouverte,
+   * ou (la première fois) le bouton « Lancer la saison ». null = rien, le temps s'écoule.
+   */
+  offseasonStep(): OffseasonStep | null {
+    const s = this.state.season;
+    if (s?.phase !== 'terminée') return null;
+    const first = !this.learned().offseason;
+    if (first && this.contractsOpen() && this.state.contractsDone !== s.number) return 'contracts';
+    if (this.draftOpen()) return 'draft';
+    return first ? 'launch' : null;
+  }
+
+  /** Bouton « Valider » de l'écran Contrats. */
+  confirmContracts(): void {
+    const s = this.state.season;
+    if (!s) return;
+    this.state.contractsDone = s.number;
+    this.learn('contracts');
+    this.changed();
+  }
+
+  /** Bouton « Lancer la saison » : termine l'intersaison si plus rien ne la retient. */
+  launchSeason(): boolean {
+    const step = this.offseasonStep();
+    if (step === 'contracts' || step === 'draft') return false;
+    if (this.state.season?.phase !== 'terminée') return false;
+    this.endSeason();
+    return true;
+  }
+
   // ---------- Draft ----------
 
   draftOpen(): boolean {
@@ -1244,6 +1376,7 @@ export class Game {
       this.state.roster.push(p);
     }
     runAiPicks(d, this.rnd());
+    this.learn('draft');
     // La nouvelle saison démarre peu après.
     this.state.nextMatchIn = Math.min(this.state.nextMatchIn, 8);
     this.changed();
@@ -1292,6 +1425,7 @@ export class Game {
   /** Fin de saison : titre → montée, vieillissement, nouveaux agents libres, nouvelle saison. */
   private endSeason(): void {
     const s = this.state.season!;
+    this.learn('offseason');
     this.state.stats.seasons++;
     this.state.history.push(this.summarize(s));
     if (this.state.history.length > 50) this.state.history.shift();
@@ -1333,7 +1467,7 @@ export class Game {
     if (gained < 1) return 0;
     const old = this.state;
     const best = [...old.roster].sort((a, b) => overall(b) - overall(a))[0];
-    this.state = newGameState({ trophies: old.trophies + gained, upgrades: old.upgrades, relocations: old.relocations + 1, rng: old.rng, objective: old.objective, history: old.history, records: old.records, achievements: old.achievements, playTime: old.playTime, album: old.album, identity: old.identity });
+    this.state = newGameState({ trophies: old.trophies + gained, upgrades: old.upgrades, relocations: old.relocations + 1, rng: old.rng, objective: old.objective, history: old.history, records: old.records, achievements: old.achievements, playTime: old.playTime, album: old.album, identity: old.identity, learned: old.learned });
     this.state.nextPlayerId = old.nextPlayerId;
     if (old.upgrades.legacy > 0 && best) {
       // La légende signe un nouveau contrat dans sa nouvelle ville (au moment où l'équipe est fondée).

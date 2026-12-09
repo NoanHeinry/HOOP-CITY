@@ -57,12 +57,13 @@ describe('draft', () => {
   });
 
   it('choisit tout seul quand le temps est écoulé, ou passe si l’effectif est complet', () => {
-    const g = gameAtSeasonEnd();
+    const veteran = (g: Game) => ((g.state.learned = { contracts: true, draft: true, offseason: true }), g);
+    const g = veteran(gameAtSeasonEnd());
     g.tick(DRAFT_SECONDS + 1);
     expect(g.state.draft!.done).toBe(true);
     expect(g.state.draft!.picks.find((p) => p.club === ME)!.player).not.toBeNull();
 
-    const full = gameAtSeasonEnd();
+    const full = veteran(gameAtSeasonEnd());
     while (full.state.roster.length < MAX_ROSTER) full.state.roster.push(generatePlayer(createRandom(full.state.roster.length), 500 + full.state.roster.length, 30));
     expect(full.draftPick(full.state.draft!.pool[0].id)).toBe('full');
     full.tick(DRAFT_SECONDS + 1);

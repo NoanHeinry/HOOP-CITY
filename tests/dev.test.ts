@@ -24,9 +24,10 @@ describe('menu développeur', () => {
     expect(g.state.dollars).toBeGreaterThanOrEqual(before);
   });
 
-  it('finit la saison puis lance la suivante, draft comprise', () => {
+  it('finit la saison puis lance la suivante, contrats et draft compris (1re intersaison guidée)', () => {
     const g = new Game();
     dev.foundTeam(g);
+    g.setIdentity(g.identity());
     expect(dev.finishSeason(g)).toBeGreaterThan(10);
     expect(g.state.season!.phase).toBe('terminée');
     expect(dev.nextSeason(g)).toBe(true);
@@ -42,9 +43,12 @@ describe('menu développeur', () => {
     expect(g.state.season!.tier).toBe(2);
     dev.changeTier(g, -10);
     expect(g.state.tier).toBe(0);
+    g.setIdentity(g.identity());
+    expect(g.playNextMatch()).toBe(true);
+    expect(g.matchReady()).toBe(false);
     dev.skipWait(g);
-    const played = g.state.stats.wins + g.state.stats.losses;
     g.tick(0.1);
-    expect(g.state.stats.wins + g.state.stats.losses).toBe(played + 1);
+    // Les matchs se lancent à la main : sauter l'attente rend le match prêt tout de suite.
+    expect(g.matchReady()).toBe(true);
   });
 });
