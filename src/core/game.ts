@@ -1,3 +1,4 @@
+import { DEFAULT_IDENTITY, sanitizeIdentity, type TeamIdentity } from './identity';
 import { BALANCE, DISTRICTS, districtAt, evolutionName, getBuilding, getDistrict, STAR_BUILDINGS, type BuildingId, type DistrictId } from '../data/buildings';
 import { cityOutput, giverBonus, neighborBonus, nextStarLevel, outputOf, reaches, starsOf, type CityContext, type NeighborBonus } from './adjacency';
 import { formatNumber } from '../utils/format';
@@ -9,7 +10,7 @@ import { age, generatePlayer, overall, POSITIONS, starters, teamRating, TIER_LEV
 import { emptyUpgrades, trophiesFor, UPGRADES, type UpgradeId, type Upgrades } from './prestige';
 import { bestAvailable, createDraft, myPickNumber, pickFor, runAiPicks, type Draft } from './draft';
 import { gameScore, playerOfGame, type BoxLine, type Lineup } from './match';
-import { AWARD_NAMES, clubStyle, createSeason, LEAGUES, matchupEdge, ME, myRank, nextFixture, playNext, winner, type AwardKind, type Club, type GameRecord, type Season, type Stage } from './season';
+import { AWARD_NAMES, clubStyle, createSeason, LEAGUES, matchupEdge, ME, makeRoomFor, myClubInfo, myRank, nextFixture, playNext, winner, type AwardKind, type Club, type GameRecord, type Season, type Stage } from './season';
 import { bestTactic, DEFAULT_TACTIC, sameTactic, tacticEdge as edgeOf, type Dim, type Style, type Tactic, type TacticEdge } from './tactics';
 import { BUYOUT_RATE, demand, marketShare, MAX_YEARS, payroll, payrollCost, preferredYears, ROOKIE_SHARE, ROOKIE_YEARS, SALARY_CAP, setContract } from './contracts';
 
@@ -75,6 +76,8 @@ export interface GameState {
   ballIn?: number;
   /** Folie des fans : production × 2 pendant ces secondes (gagnée avec un ballon d'or). */
   frenzy?: number;
+  /** Identité de la franchise (ville, nom, couleurs, logo) ; null tant que le joueur ne l'a pas créée. */
+  identity: TeamIdentity | null;
 }
 
 /** Bonus d'un ballon d'or ramassé. */
@@ -240,7 +243,7 @@ export function ratesOf(state: GameState): Rates {
   return { dollarsPerSec: gross * (1 - cost), fansPerSec: city.fansPerSec * multiplier, multiplier, grossPerSec: gross, payroll: pay, payrollCost: cost, seats: city.seats, ticketsPerSec: tickets };
 }
 
-export function newGameState(keep?: Pick<GameState, 'trophies' | 'upgrades' | 'relocations' | 'rng' | 'objective'> & Partial<Pick<GameState, 'history' | 'records' | 'achievements' | 'playTime' | 'album'>>): GameState {
+export function newGameState(keep?: Pick<GameState, 'trophies' | 'upgrades' | 'relocations' | 'rng' | 'objective'> & Partial<Pick<GameState, 'history' | 'records' | 'achievements' | 'playTime' | 'album' | 'identity'>>): GameState {
   const upgrades = keep?.upgrades ?? emptyUpgrades();
   return {
     dollars: BALANCE.startDollars + 500 * upgrades.capital,
@@ -276,6 +279,7 @@ export function newGameState(keep?: Pick<GameState, 'trophies' | 'upgrades' | 'r
     ball: null,
     ballIn: BALL_MIN,
     frenzy: 0,
+    identity: keep?.identity ?? null,
   };
 }
 
@@ -307,7 +311,7 @@ export class Game {
     }
     // Saison d'une ancienne version (sans statistiques ni effectifs adverses) : on la recommence.
     const s = state.season as Season | null;
-    if (s && !Array.isArray(s.games)) state.season = createSeason(this.rnd(), s.number, s.tier, this.rating());
+    if (s && !Array.isArray(s.games)) state.season = createSeason(this.rnd(), s.number, s.tier, this.rating(), this.identity());
     // Partie d'avant les contrats : chaque joueur reçoit un contrat au prix du marché (1 à 3 saisons).
     if (state.season) for (const p of state.roster) if (p.salary === undefined) setContract(p, marketShare(p, state.tier), 1 + (Math.abs(p.id) % 3));
   }
@@ -669,6 +673,26 @@ export class Game {
     return { seconds: s, dollars, fans };
   }
 
+  // ---------- Identité ----------
+
+  /** Identité affichée (celle par défaut tant que le joueur n'a pas créé la sienne). */
+  identity(): TeamIdentity {
+    return this.state.identity ?? DEFAULT_IDENTITY;
+  }
+
+  /** Enregistre l'identité choisie dans l'éditeur ; la saison en cours prend le nouveau nom. */
+  setIdentity(raw: TeamIdentity): void {
+    const id = sanitizeIdentity(raw)!;
+    this.state.identity = id;
+    const info = myClubInfo(id);
+    if (this.state.season) {
+      Object.assign(this.state.season.clubs[ME], info);
+      makeRoomFor(this.state.season, id);
+    }
+    if (this.state.draft) Object.assign(this.state.draft.clubs[ME], { name: info.name, nick: info.nick, abbr: info.abbr, color: info.color });
+    this.changed();
+  }
+
   // ---------- Équipe ----------
 
   /** L'équipe joue (une saison est en cours). Avant, l'effectif peut déjà contenir la légende gardée au déménagement. */
@@ -690,7 +714,7 @@ export class Game {
     this.refreshFreeAgents();
     // Après un déménagement, la numérotation des saisons continue (palmarès commun).
     const last = this.state.history[this.state.history.length - 1];
-    this.state.season = createSeason(this.rnd(), (last?.number ?? 0) + 1, this.state.tier, this.rating());
+    this.state.season = createSeason(this.rnd(), (last?.number ?? 0) + 1, this.state.tier, this.rating(), this.identity());
     this.state.nextMatchIn = MATCH_INTERVAL;
     this.events.push({ kind: 'team', text: `Ton équipe est fondée ! Premier match de ${LEAGUES[0]} dans ${MATCH_INTERVAL} s.` });
     this.changed();
@@ -1177,7 +1201,7 @@ export class Game {
       delete p.trained;
     }
     this.refreshFreeAgents();
-    this.state.season = createSeason(this.rnd(), s.number + 1, this.state.tier, this.rating());
+    this.state.season = createSeason(this.rnd(), s.number + 1, this.state.tier, this.rating(), this.identity());
     this.state.nextMatchIn = MATCH_INTERVAL;
     this.changed();
   }
@@ -1194,7 +1218,7 @@ export class Game {
     if (gained < 1) return 0;
     const old = this.state;
     const best = [...old.roster].sort((a, b) => overall(b) - overall(a))[0];
-    this.state = newGameState({ trophies: old.trophies + gained, upgrades: old.upgrades, relocations: old.relocations + 1, rng: old.rng, objective: old.objective, history: old.history, records: old.records, achievements: old.achievements, playTime: old.playTime, album: old.album });
+    this.state = newGameState({ trophies: old.trophies + gained, upgrades: old.upgrades, relocations: old.relocations + 1, rng: old.rng, objective: old.objective, history: old.history, records: old.records, achievements: old.achievements, playTime: old.playTime, album: old.album, identity: old.identity });
     this.state.nextPlayerId = old.nextPlayerId;
     if (old.upgrades.legacy > 0 && best) {
       // La légende signe un nouveau contrat dans sa nouvelle ville (au moment où l'équipe est fondée).

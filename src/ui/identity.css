@@ -1,0 +1,139 @@
+/* Éditeur d'identité de la franchise (ville, nom, couleurs, logo). */
+.idx { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; padding: 24px; background: rgba(12, 18, 24, 0.55); backdrop-filter: blur(4px); animation: fade 0.2s ease-out; }
+.idx-panel { position: relative; width: min(1180px, 100%); height: min(760px, calc(100vh - 48px)); display: flex; flex-direction: column; background: var(--paper, #f6f7fa); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.4); clip-path: var(--bevel-lg); animation: rise 0.22s ease-out; }
+
+.idx-head { display: flex; align-items: flex-end; gap: 24px; padding: 22px 28px 16px; background: #fff; border-bottom: 1px solid var(--line); }
+.idx-head > div { flex: 1; min-width: 0; }
+.idx-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; color: var(--blue-d); }
+.idx-head h2 { margin: 2px 0 4px; font-family: var(--poster); font-weight: 400; font-size: 40px; line-height: 0.95; text-transform: uppercase; }
+.idx-head p { margin: 0; max-width: 560px; font-size: 13px; color: var(--ink-2); }
+.idx-steps { display: flex; gap: 2px; }
+.idx-steps button { display: flex; align-items: center; gap: 8px; height: var(--ctl); padding: 0 14px 0 6px; font-family: var(--display); font-weight: 500; font-size: 15px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); background: var(--field); clip-path: var(--bevel); }
+.idx-steps button:hover { background: var(--field-hover); }
+.idx-steps button b { width: 22px; height: 22px; display: grid; place-items: center; background: #fff; color: var(--ink); font-size: 13px; font-weight: 600; }
+.idx-steps button.done b { background: var(--green); color: #fff; }
+.idx-steps button.on { background: #fff; color: var(--ink); box-shadow: inset 0 -3px 0 var(--blue); }
+.idx-steps button.on b { background: var(--blue); color: #fff; }
+.idx-x { position: absolute; top: 14px; right: 16px; width: var(--ctl); height: var(--ctl); background: var(--field); font-size: 22px; line-height: 1; clip-path: var(--bevel); }
+.idx-x:hover { background: var(--field-hover); }
+
+.idx-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; }
+.idx-main { min-height: 0; overflow-y: auto; padding: 20px 24px; }
+.idx-preview { display: flex; flex-direction: column; gap: 12px; padding: 20px; background: #fff; border-left: 1px solid var(--line); overflow-y: auto; }
+
+/* Aperçu */
+.idx-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 18px 14px 0; overflow: hidden; text-align: center; background: linear-gradient(160deg, var(--p), color-mix(in srgb, var(--p) 70%, #000)); clip-path: var(--bevel-lg); }
+.idx-card::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(115deg, transparent 0 22px, color-mix(in srgb, var(--s) 14%, transparent) 22px 24px); pointer-events: none; }
+.idx-logo { position: relative; filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.35)); }
+.idx-logo svg { display: block; }
+.idx-card small { position: relative; margin-top: 6px; font-size: 10px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: color-mix(in srgb, var(--s) 75%, #fff); }
+.idx-card h3 { position: relative; margin: 0; padding: 0 6px; font-family: var(--poster); font-weight: 400; font-size: 28px; line-height: 1; text-transform: uppercase; color: #fff; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); overflow-wrap: anywhere; }
+.idx-jerseys { position: relative; display: flex; justify-content: center; gap: 2px; margin-top: 10px; height: 116px; overflow: hidden; }
+.idx-jerseys span { width: 96px; }
+.idx-jerseys svg { display: block; width: 100%; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.3)); }
+.idx-city-look small { font-size: 10px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); }
+.idx-buildings { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 6px; min-height: 80px; }
+.idx-buildings img { width: 100%; aspect-ratio: 1; object-fit: contain; clip-path: var(--bevel); background: radial-gradient(circle at 50% 60%, #eef3f6, #dfe7ec); }
+
+.idx-foot { display: flex; align-items: center; gap: 10px; padding: 14px 24px; background: #fff; border-top: 1px solid var(--line); }
+.idx-grow { flex: 1; }
+.idx-foot .cta:disabled { opacity: 0.45; }
+.idx-foot .pill { background: var(--field); }
+.idx-foot .pill:hover { background: var(--field-hover); }
+
+/* Étape Ville : carte */
+.idx-main:has(.idx-map-wrap) { display: flex; }
+.idx-map-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.idx-map { display: block; flex: 1; min-height: 0; width: 100%; background: #d8eff6; clip-path: var(--bevel-lg); }
+.idx-map .land { fill: #f1e9d6; stroke: #c9b98f; stroke-width: 2; }
+.idx-map .land.shadow { fill: #a9cfdc; stroke: none; }
+.idx-map .forest { fill: #cfe0b0; }
+.idx-map .mt { fill: #d6c7a2; stroke: #b3a073; stroke-width: 1.2; stroke-linejoin: round; }
+.idx-map .river { fill: none; stroke: #8ccbe0; stroke-width: 4; stroke-linecap: round; }
+.idx-map .lake { fill: #a7dbeb; stroke: #8ccbe0; stroke-width: 1.5; }
+.idx-map .compass circle { fill: #fff; stroke: #c9b98f; stroke-width: 1.5; }
+.idx-map .compass path { fill: var(--ink); }
+.idx-map .compass text { font: 700 10px var(--display); fill: var(--ink); }
+.idx-map .pin { cursor: pointer; }
+.idx-map .pin .hit { fill: transparent; }
+.idx-map .pin .dot { fill: #fff; stroke: var(--ink); stroke-width: 2.5; transition: r 0.15s; }
+.idx-map .pin.metro .dot { fill: var(--ink); stroke: #fff; }
+.idx-map .pin text { font: 500 13px var(--display); letter-spacing: 0.3px; text-transform: uppercase; fill: var(--ink-2); paint-order: stroke; stroke: #f1e9d6; stroke-width: 4px; stroke-linejoin: round; pointer-events: none; }
+.idx-map .pin:hover .dot { fill: var(--blue); }
+.idx-map .pin:hover text { fill: var(--ink); }
+.idx-map .pin.on .dot { fill: var(--blue); stroke: #fff; r: 8; }
+.idx-map .pin.on text { fill: var(--blue-d); font-size: 16px; font-weight: 600; }
+.idx-map .pin .ring { fill: none; stroke: var(--blue); stroke-width: 3; animation: idx-pulse 1.6s ease-out infinite; transform-origin: center; transform-box: fill-box; }
+@keyframes idx-pulse { from { transform: scale(0.6); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+.idx-cityinfo { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 18px; align-items: baseline; padding: 10px 16px; background: #fff; border-left: 4px solid var(--blue); }
+.idx-cityinfo small { grid-column: 1 / -1; }
+.idx-cityinfo p { margin: 0 !important; }
+.idx-cityinfo em { grid-column: 1 / -1; }
+.idx-cityinfo small { font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--blue-d); }
+.idx-cityinfo b { display: block; font-family: var(--poster); font-weight: 400; font-size: 26px; line-height: 1; text-transform: uppercase; }
+.idx-cityinfo p { margin: 4px 0; font-size: 13px; color: var(--ink-2); }
+.idx-cityinfo em { display: block; font-size: 11px; font-style: normal; color: var(--muted); }
+
+/* Étape Nom */
+.idx-form { display: flex; flex-direction: column; gap: 14px; max-width: 560px; }
+.idx-field { display: flex; flex-direction: column; gap: 6px; }
+.idx-field span { font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
+.idx-field input { height: 48px; padding: 0 14px; border: 0; border-radius: 0; background: #fff; box-shadow: inset 0 -3px 0 var(--line-strong); clip-path: var(--bevel); font: 500 24px var(--display); text-transform: uppercase; color: var(--ink); outline: none; }
+.idx-field input:focus { box-shadow: inset 0 -3px 0 var(--blue); }
+.idx-field.short input { width: 160px; letter-spacing: 3px; }
+.idx-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip-btn { height: 30px; padding: 0 12px; background: #fff; font-family: var(--display); font-size: 14px; clip-path: var(--bevel); }
+.chip-btn:hover { background: var(--field-hover); }
+.chip-btn.on { background: #fff; color: var(--blue-d); box-shadow: inset 0 -3px 0 var(--blue); }
+.idx-fullwrap { padding: 14px 16px; background: #fff; border-left: 4px solid var(--blue); }
+.idx-fullwrap small { font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
+.idx-fullname { display: block; font-family: var(--poster); font-weight: 400; font-size: 30px; text-transform: uppercase; }
+
+/* Étape Couleurs */
+.idx-colors { display: flex; flex-direction: column; gap: 14px; }
+.idx-colorrow { display: grid; grid-template-columns: 150px 1fr; gap: 14px; align-items: center; padding: 12px 14px; background: #fff; clip-path: var(--bevel); }
+.idx-colorrow .lbl b { display: block; font-family: var(--display); font-weight: 600; font-size: 20px; text-transform: uppercase; }
+.idx-colorrow .lbl small { font-size: 12px; color: var(--muted); }
+.sws { display: flex; flex-wrap: wrap; gap: 6px; }
+.sw { position: relative; width: 32px; height: 32px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15); transition: transform 0.12s; }
+.sw:hover { transform: scale(1.12); }
+.sw.on { box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--ink); }
+.sw.custom { display: grid; place-items: center; cursor: pointer; background: conic-gradient(#f33, #fd3, #3d6, #3cf, #63f, #f3c, #f33); }
+.sw.custom::after { content: ''; width: 16px; height: 16px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px #fff; }
+.sw.custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.idx-warn { margin: 0; padding: 10px 14px; background: color-mix(in srgb, var(--amber) 14%, #fff); color: var(--amber-d); font-size: 13px; font-weight: 600; }
+.idx-combos small { font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); }
+.idx-combos > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.combo { display: flex; height: 30px; overflow: hidden; clip-path: var(--bevel); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); }
+.combo i { width: 22px; }
+.combo:hover { transform: translateY(-1px); }
+
+/* Étape Logo */
+.idx-logoedit h4 { margin: 4px 0 8px; font-family: var(--display); font-weight: 600; font-size: 18px; text-transform: uppercase; letter-spacing: 0.4px; }
+.idx-tiles { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.idx-tile { width: 74px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px 6px; background: #fff; clip-path: var(--bevel); transition: background-color 0.12s; }
+.idx-tile:hover { background: var(--field-hover); }
+.idx-tile.on { box-shadow: inset 0 -3px 0 var(--blue); background: color-mix(in srgb, var(--blue) 8%, #fff); }
+.idx-tile svg { display: block; }
+.idx-tile small { font-size: 11px; font-weight: 600; color: var(--ink-2); }
+.idx-toggle { display: inline-flex; align-items: center; gap: 10px; height: var(--ctl); padding: 0 14px 0 6px; background: #fff; clip-path: var(--bevel); font-weight: 600; font-size: 13px; }
+.idx-toggle i { width: 40px; height: 24px; border-radius: 999px; background: var(--line); position: relative; transition: background 0.15s; }
+.idx-toggle i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transition: left 0.15s; }
+.idx-toggle.on i { background: var(--blue); }
+.idx-toggle.on i::after { left: 19px; }
+
+/* Bouton d'identité dans l'en-tête de la Franchise */
+button.fr-team { text-align: left; padding: 4px 10px 4px 4px; margin: -4px 0 -4px -4px; border-radius: 12px; }
+button.fr-team:hover { background: var(--soft); }
+.fr-crest { display: block; flex: none; }
+.fr-crest svg { display: block; }
+.fr-edit { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--soft); color: var(--ink-2); opacity: 0; transition: opacity 0.15s; }
+button.fr-team:hover .fr-edit { opacity: 1; }
+
+@media (max-width: 900px) {
+  .idx { padding: 0; }
+  .idx-body { grid-template-columns: 1fr; }
+  .idx-preview { display: none; }
+  .idx-head { flex-wrap: wrap; }
+}
+.fr-team h2 { max-width: 340px; overflow: hidden; text-overflow: ellipsis; }

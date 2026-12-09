@@ -1,6 +1,6 @@
 import { clock, EV, gameScore, periodName, periodOf, periodStart, type BoxLine, type Ev, type Side } from '../core/match';
 import { POSITION_NAMES } from '../core/players';
-import { LEAGUES, ME, TEAM_COLOR, type GameRecord, type MatchDetail, type Season } from '../core/season';
+import { LEAGUES, type GameRecord, type MatchDetail, type Season } from '../core/season';
 import { clubBadge, esc, jersey, record, short } from './league';
 
 /*
@@ -36,7 +36,7 @@ export function stageLabel(g: GameRecord): string {
 export const periodText = (n: number) => (n >= 4 ? 'la prolongation' : `le ${n === 0 ? '1er' : `${n + 1}e`} quart-temps`);
 
 const clubOf = (g: GameRecord, side: Side) => (side === 0 ? g.home : g.away);
-const colorOf = (s: Season, club: number) => (club === ME ? TEAM_COLOR : s.clubs[club].color);
+const colorOf = (s: Season, club: number) => s.clubs[club].color;
 
 export function renderMatch(s: Season, d: MatchDetail, ui: MatchUi): string {
   const g = s.games[d.game];

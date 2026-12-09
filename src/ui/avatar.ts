@@ -1,9 +1,10 @@
+import { currentIdentity, isLight } from '../core/identity';
 import type { Player } from '../core/players';
 
 /*
  * Visuel des joueurs : leur maillot, avec leur nom de famille et leur numéro.
  * Le numéro est tiré de l'identifiant du joueur : il ne change jamais.
- * `team` : maillot noir à liseré vert des Hoopers, maillot blanc d'agent libre (false),
+ * `team` : maillot aux couleurs de ta franchise (identité en cours), maillot blanc d'agent libre (false),
  * ou couleur d'un club adverse (code couleur).
  * Dans les petites pastilles (barre du haut, banc), le CSS masque le nom et ne garde que le numéro.
  */
@@ -17,17 +18,16 @@ export function jerseyNumber(p: Pick<Player, 'id'>): number {
 
 const BODY = 'M62 8 L84 8 Q100 30 116 8 L138 8 L140 40 Q150 66 172 72 L172 222 L28 222 L28 72 Q50 66 60 40 Z';
 
-/** Couleur claire (texte foncé dessus) ou foncée. */
-function light(hex: string): boolean {
-  const n = parseInt(hex.slice(1), 16);
-  return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 160;
-}
+const light = isLight;
 
 export function avatar(p: Pick<Player, 'id' | 'name'>, team: boolean | string = true): string {
   const club = typeof team === 'string' ? team : null;
-  const fill = club ?? (team ? '#141a21' : '#f4f6f8');
-  const trim = club ? '#ffffff' : team ? '#2ee66f' : '#9aa6b1';
-  const ink = club ? (light(club) ? '#141a21' : '#ffffff') : team ? '#ffffff' : '#141a21';
+  // Maillot de ta franchise : couleur principale, liseré de la couleur secondaire.
+  const me = currentIdentity();
+  const mine = team === true;
+  const fill = club ?? (mine ? me.primary : '#f4f6f8');
+  const trim = club ? '#ffffff' : mine ? (me.secondary === me.primary ? me.accent : me.secondary) : '#9aa6b1';
+  const ink = club ? (light(club) ? '#141a21' : '#ffffff') : mine ? (light(me.primary) ? '#141a21' : '#ffffff') : '#141a21';
   const last = p.name.split(' ').slice(1).join(' ') || p.name;
   const fit = last.length > 8 ? ' textLength="116" lengthAdjust="spacingAndGlyphs"' : '';
   return `<svg class="jersey" viewBox="0 0 200 230" aria-hidden="true">

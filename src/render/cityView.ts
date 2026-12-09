@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Placement } from '../core/grid';
 import { DISTRICTS, type BuildingId, type DistrictId } from '../data/buildings';
 import { CityLife } from './life';
-import { createBridge, createBuilding, createIsland, TILE } from './models';
+import { createBridge, createBuilding, createIsland, setTeamLook, TILE, type TeamLook } from './models';
 import { decorate } from './evolution';
 import { starsOf } from '../core/adjacency';
 
@@ -188,6 +188,16 @@ export class CityView {
   setDistricts(open: readonly DistrictId[]): void {
     this.veils.forEach((veil, id) => (veil.visible = !open.includes(id)));
     for (const b of this.bridges) this.life.setBridgeTraffic(b.to, b.a, b.b, open.includes(b.to));
+    this.onChange(false);
+  }
+
+  /** Couleurs et logo de la franchise sur les bâtiments et dans la foule. */
+  setTeamLook(look: TeamLook, done?: () => void): void {
+    setTeamLook(look, () => {
+      this.onChange(false);
+      done?.();
+    });
+    this.life.setTeamColors(look.primary, look.secondary);
     this.onChange(false);
   }
 
