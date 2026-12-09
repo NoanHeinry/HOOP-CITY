@@ -9,6 +9,7 @@ import '@fontsource/barlow/latin-600.css';
 import '@fontsource/barlow/latin-700.css';
 import './style.css';
 import './theme.css';
+import './ui/roster.css';
 import { Sound } from './audio/sound';
 import { ACHIEVEMENT_BONUS } from './core/achievements';
 import { Game } from './core/game';
@@ -751,23 +752,38 @@ function loop(now: number): void {
     game.tick(TICK);
     acc -= TICK;
   }
-  if (uiAcc > 200) {
-    toolbar.refresh(game);
-    franchise.refresh();
-    preMatch.refresh();
-    districtTags.refresh();
-    showEvents();
-    if (tool && tool !== 'demolish') refreshHover();
-    buildingCard.refresh(game);
-    tutorial.update({ game, tool, catalogOpen: toolbar.catalogOpen, franchiseOpen: franchise.open, cardOpen: buildingCard.open });
-    uiAcc = 0;
+  // Une erreur dans l'interface ne doit jamais arrêter la boucle (le jeu se figerait).
+  try {
+    if (uiAcc > 200) {
+      uiAcc = 0;
+      toolbar.refresh(game);
+      franchise.refresh();
+      preMatch.refresh();
+      districtTags.refresh();
+      showEvents();
+      if (tool && tool !== 'demolish') refreshHover();
+      buildingCard.refresh(game);
+      tutorial.update({ game, tool, catalogOpen: toolbar.catalogOpen, franchiseOpen: franchise.open, cardOpen: buildingCard.open });
+    }
+    // L'écran Franchise couvre la ville : on met la 3D en pause pour que l'interface reste fluide.
+    const covered = franchise.open;
+    if (covered !== cityPaused) {
+      cityPaused = covered;
+      if (!covered) world.invalidate();
+    }
+    if (covered) world.render(now, true);
+    else {
+      panWithKeys(frameDt);
+      city.update(now);
+      world.render(now);
+      districtTags.place(world.camera, app.clientWidth, app.clientHeight);
+      placeBuildingCard();
+      placeBall();
+    }
+  } catch (err) {
+    console.error(err);
   }
-  panWithKeys(frameDt);
-  city.update(now);
-  world.render(now);
-  districtTags.place(world.camera, app.clientWidth, app.clientHeight);
-  placeBuildingCard();
-  placeBall();
   requestAnimationFrame(loop);
 }
+let cityPaused = false;
 requestAnimationFrame(loop);

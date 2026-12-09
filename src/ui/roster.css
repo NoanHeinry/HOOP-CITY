@@ -1,0 +1,227 @@
+/* =====================================================================
+   Effectif refait + panneau Franchise stable + réglages de fluidité.
+   Chargé après theme.css : suit le style Parquet clair (bleu nuit, blocs biseautés).
+   ===================================================================== */
+
+/* ---- Panneau Franchise : même taille quel que soit l'onglet (plus de saut de largeur) ---- */
+.franchise { padding: 56px 16px 16px; }
+.fr-panel { width: min(1400px, 100%); height: calc(100vh - 72px); max-height: none; }
+.fr-body { flex: 1; min-height: 0; overscroll-behavior: contain; scroll-behavior: auto; }
+@media (max-height: 760px) {
+  .franchise { padding-top: 52px; }
+  .fr-panel { height: calc(100vh - 64px); }
+}
+
+/* ---- Fluidité : pas de flou d'arrière-plan sur la ville en 3D (recalculé à chaque image) ---- */
+.franchise, .catalog, .keys-help, .idx, .hud-dialog::backdrop { backdrop-filter: none; -webkit-backdrop-filter: none; }
+.franchise, .catalog, .keys-help { background: rgba(28, 37, 54, 0.55); }
+.bld-card { backdrop-filter: none; }
+/* Reflet des cartes épiques/légendes : déplacé par transform (GPU) au lieu de repeindre le fond. */
+.r-epique .pc-frame::after, .r-legende .pc-frame::after {
+  inset: 0 -150% 0 -150%;
+  background: linear-gradient(115deg, transparent 42%, rgba(255, 255, 255, 0.5) 50%, transparent 58%);
+  background-size: auto;
+  mix-blend-mode: normal;
+  opacity: 0.6;
+  animation: sheen-move 3.2s ease-in-out infinite;
+  will-change: transform;
+}
+@keyframes sheen-move { from { transform: translateX(-35%); } to { transform: translateX(35%); } }
+@media (prefers-reduced-motion: reduce) {
+  .r-epique .pc-frame::after, .r-legende .pc-frame::after { animation: none; }
+}
+
+/* ---- Cartes : le nom n'apparaît qu'une fois (sous le maillot), le maillot garde le numéro ---- */
+.pcard .jer-name { display: none; }
+.pcard .pc-art > svg.jersey { height: 70%; margin-bottom: 20%; }
+
+/* ---- Bandeau de synthèse ---- */
+.ros-sum {
+  display: grid;
+  grid-template-columns: auto auto auto minmax(220px, 1fr) auto;
+  align-items: center;
+  gap: 0;
+  background: #fff;
+  box-shadow: inset 3px 0 0 var(--sec);
+  clip-path: var(--bevel);
+}
+.ros-sum > * { padding: 10px 18px; }
+.ros-sum > * + * { border-left: 1px solid var(--line); }
+.ros-sum small { display: block; font-size: 10px; font-weight: 700; letter-spacing: 1.1px; text-transform: uppercase; color: var(--muted); }
+.ros-sum b { font-family: var(--display); font-weight: 600; font-size: 22px; line-height: 1.1; white-space: nowrap; }
+.ros-sum b span { margin-left: 3px; font-family: var(--text); font-size: 12px; font-weight: 600; color: var(--muted); }
+.ros-sum b.ok { color: var(--green-d); }
+.ros-sum b.warn { color: var(--amber-d); }
+.rs-note { display: flex; align-items: center; gap: 14px; }
+.rs-note .ring { width: 58px; height: 58px; }
+.rs-note .ring > div { width: 46px; height: 46px; }
+.rs-note .ring small { font-size: 8px; letter-spacing: 0.8px; }
+.rs-note .ring b { font-size: 22px; line-height: 1; }
+.rs-ad { display: flex; gap: 16px; }
+.rs-pay { min-width: 0; }
+.rs-pay .sub { margin-top: 3px; font-size: 11px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--green-d); }
+.rs-pay.over .sub, .rs-pay.over b { color: var(--coral-d); }
+.rs-bar { position: relative; display: block; height: 5px; margin-top: 4px; background: var(--line); }
+.rs-bar > i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--amber); transition: width 0.3s; }
+.rs-bar > em { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); }
+.ros-sum > .pill { margin: 0 14px 0 auto; padding: 0 14px; height: var(--ctl); border: 0; border-left: 0; background: var(--field); white-space: nowrap; }
+.ros-sum > .pill:hover { background: var(--field-hover); }
+.ros-sum > .pill { border-left: none; }
+
+/* ---- Grille principale : cartes à gauche, fiche à droite (toujours visible) ---- */
+.ros { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; align-items: start; }
+.ros-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ros-label { display: flex; align-items: baseline; gap: 10px; margin-top: 2px; }
+.ros-label span { font-family: var(--display); font-weight: 600; font-size: 15px; letter-spacing: 0.6px; text-transform: uppercase; color: var(--ink); }
+.ros-label small { font-size: 11.5px; color: var(--muted); }
+.ros-main .starters { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.ros-main .slot h4 { font-size: 14px; margin-bottom: 3px; color: var(--ink-2); }
+.ros-main .pc-frame { aspect-ratio: 5 / 6; }
+.ros-main .benches { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+.ros-empty { padding: 14px 16px; background: #fff; }
+
+/* Survol et sélection : seulement des transformations (pas de repeinture lourde). */
+.pcard[data-pick] .pc-frame, .bench { transition: transform 0.14s ease-out; }
+.pcard[data-pick]:hover .pc-frame { transform: translateY(-3px); }
+.pcard.selected .pc-frame, .pcard.selected:hover .pc-frame { transform: none; }
+.ros.picking .pcard[data-pick]:not(.selected) .pc-frame::before,
+.ros.picking .bench:not(.selected)::before { transition: opacity 0.12s; }
+.ros.picking .pcard[data-pick]:not(.selected):hover .pc-art::after,
+.ros.picking .bench:not(.selected):hover::before {
+  content: '⇄ Échanger';
+  position: absolute;
+  z-index: 4;
+  padding: 4px 10px;
+  background: var(--sec);
+  color: #fff;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  clip-path: var(--bevel);
+  pointer-events: none;
+}
+.ros.picking .pcard[data-pick]:not(.selected):hover .pc-art::after { top: 42%; left: 50%; transform: translateX(-50%); }
+.ros.picking .bench:not(.selected):hover::before { right: 8px; top: 50%; transform: translateY(-50%); }
+.ros.picking .bench:not(.selected):hover .bn-deal { visibility: hidden; }
+
+/* ---- Fiche du joueur / attributs d'équipe ---- */
+.ros-side {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 16px;
+  background: #fff;
+  box-shadow: inset 0 3px 0 var(--sec);
+  animation: none;
+}
+.ros-side h3 { margin: 0; }
+.ros-side h5 { margin: 4px 0 0; font-family: var(--display); font-weight: 600; font-size: 13px; letter-spacing: 0.8px; text-transform: uppercase; color: var(--sec-d); }
+.ros-side .det-head { position: relative; padding-right: 30px; }
+.ros-side .det-head h3 { font-size: 22px; line-height: 1.05; }
+.ros-side .det-face { width: 52px; height: 52px; }
+.ros-side .det-head > .round { position: absolute; top: 0; right: 0; width: 28px; height: 28px; }
+.ros-side .bars li { grid-template-columns: 62px 1fr 26px; }
+.ros-side .seance-grid { grid-template-columns: 1fr 1fr; }
+.ros-side .seance-grid button { padding: 6px 8px; }
+.ros-side .seance-grid button b { font-size: 14px; }
+.ros-side .seance-grid button small { font-size: 11px; line-height: 1.25; }
+.ros-side .seances .cta { width: 100%; height: 38px; font-size: 14px; }
+.ros-side .season-line { gap: 12px; padding: 6px 0; }
+.ros-side .season-line b { font-size: 19px; }
+.ros-swap { margin: 0; display: flex; align-items: center; gap: 6px; padding: 7px 10px; background: color-mix(in srgb, var(--blue) 8%, #fff); color: var(--blue-d); font-size: 12px; font-weight: 600; }
+.ros-tip { margin: 2px 0 0; padding: 8px 10px; background: var(--field); font-size: 12px; color: var(--ink-2); }
+.ros-release { align-self: flex-start; background: var(--field); border: 0; }
+.det-deal { margin: 0; font-size: 12.5px; color: var(--ink-2); }
+
+/* ---- Sections repliables (tactique, ville, salaires) ---- */
+.ros-fold { background: #fff; clip-path: var(--bevel); }
+.ros-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  cursor: pointer;
+  list-style: none;
+  box-shadow: inset 3px 0 0 var(--sec);
+  user-select: none;
+}
+.ros-fold > summary::-webkit-details-marker { display: none; }
+.ros-fold > summary:hover { background: var(--field); }
+.ros-fold > summary > span { font-family: var(--display); font-weight: 600; font-size: 15px; letter-spacing: 0.6px; text-transform: uppercase; }
+.ros-fold > summary > small { font-size: 11.5px; color: var(--muted); }
+.ros-fold > summary .chev { margin-left: auto; width: 9px; height: 9px; border-right: 2px solid var(--ink-2); border-bottom: 2px solid var(--ink-2); transform: rotate(45deg) translate(-2px, -2px); transition: transform 0.15s; }
+.ros-fold[open] > summary .chev { transform: rotate(-135deg) translate(-2px, -2px); }
+.ros-fold[open] > summary { border-bottom: 1px solid var(--line); }
+/* Le contenu replié garde son propre bandeau : on le cache, le résumé le remplace. */
+.ros-fold > .tac-row, .ros-fold > .cap-row { display: block; }
+.ros-fold > .tac-row > .row-label:not(:has(.fit)), .ros-fold > .cap-row > .row-label { display: none; }
+.ros-fold > .tac-row > .row-label { box-shadow: none; background: var(--paper); padding: 6px 14px; }
+.ros-fold > .tac-row > .row-label > span:first-child { display: none; }
+.ros-fold .tac-box, .ros-fold .cap-box { clip-path: none; box-shadow: none; }
+
+/* ---- Écrans moyens ---- */
+@media (max-width: 1280px) {
+  .ros { grid-template-columns: minmax(0, 1fr) 300px; }
+  .ros-sum > * { padding: 10px 14px; }
+}
+@media (max-width: 1100px) {
+  .ros { grid-template-columns: minmax(0, 1fr) 270px; gap: 10px; }
+  .ros-main .starters { gap: 8px; }
+  .ros-sum { grid-template-columns: auto auto minmax(180px, 1fr) auto; }
+  .ros-sum > .rs-cell:nth-child(2) { display: none; }
+  .rs-ad { gap: 10px; }
+  .ros-side .seance-grid { grid-template-columns: 1fr; }
+  .ros-side .seance-grid button small { display: none; }
+  .ros-main .pc-deal { padding: 4px 6px; }
+  .ros-main .pc-deal b { font-size: 13px; }
+  .ros-main .pc-deal > em, .ros-main .pc-deal .yrs { display: none; }
+}
+@media (max-width: 860px) {
+  .ros { grid-template-columns: minmax(0, 1fr); }
+  .ros-side { position: static; }
+  .ros-sum { grid-template-columns: 1fr 1fr; }
+  .ros-sum > * + * { border-left: 0; border-top: 1px solid var(--line); }
+  .ros-sum > .pill { margin: 8px 14px; }
+}
+@media (min-width: 1600px) {
+  .ros { grid-template-columns: minmax(0, 1fr) 380px; }
+  .ros-main .starters { gap: 14px; }
+}
+
+/* ---- Ajustements des cartes dans l'Effectif ---- */
+.benches > .ros-empty { grid-column: 1 / -1; }
+.pcard .jer-num { transform: translateY(-22px); }
+.ros-main .pc-name { padding: 6px 8px 8px; }
+.ros-main .pc-name b { font-size: clamp(13px, 1.25vw, 20px); }
+.ros-main .pc-name .pc-pos { display: none; }
+@media (max-width: 1280px) {
+  .ros-main .pc-name > svg { display: none; }
+  .ros-main .pc-rarity { display: none; }
+}
+@media (max-width: 1100px) {
+  .ros { grid-template-columns: minmax(0, 1fr) 250px; }
+  .ros-side { padding: 12px; }
+}
+/* Séances compactes dans la fiche : nom + effet, ou bâtiment à construire. */
+.ros-side .seances h6 { margin-bottom: 6px; }
+.ros-side .seance-grid { gap: 4px; margin-bottom: 8px; }
+.ros-side .seance-grid button { gap: 1px; padding: 5px 8px; }
+.ros-side .seance-grid button:not(.lock) em, .ros-side .seance-grid button.lock small { display: none; }
+.ros-side .seance-grid button em { font-size: 10px; letter-spacing: 0.2px; }
+.ros.picking .bench:not(.selected):hover::before { content: '⇄'; padding: 4px 9px; font-size: 16px; }
+@media (max-width: 1100px) {
+  .ros-side .det-face { display: none; }
+  .ros-side .det-head h3 { font-size: 19px; }
+}
+
+/* Notification de succès : en bas à droite, elle ne cache plus le bouton Jouer ni le menu. */
+.ach-pop { top: auto; bottom: 20px; }
+/* Grands écrans : le catalogue profite de la largeur. */
+@media (min-width: 1600px) {
+  .catalog-panel { width: min(1320px, 100%); }
+}
