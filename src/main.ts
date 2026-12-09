@@ -547,6 +547,8 @@ function closeTop(): boolean {
 window.addEventListener('keydown', (e) => {
   const el = e.target as HTMLElement;
   if (el.closest?.('textarea, input, select') || document.querySelector('dialog[open]')) return;
+  // L'éditeur d'identité gère ses propres touches (Échap) : pas de raccourci du jeu derrière.
+  if (identityEditor.open) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'D' && e.shiftKey) {
     toggleDebug();
