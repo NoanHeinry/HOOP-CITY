@@ -161,5 +161,41 @@
     "Hana",
     "Lola",
     "Ruby"
+  ],
+  "cityAbbr": [
+    "PLU",
+    "VAL",
+    "MCL",
+    "SAZ",
+    "BRI",
+    "HFT",
+    "LYS",
+    "RCH",
+    "CLV",
+    "ASM",
+    "BEL",
+    "OMB",
+    "PFE",
+    "MIR",
+    "CAS",
+    "NEO"
+  ],
+  "colors": [
+    "#2f6fde",
+    "#c92a2a",
+    "#6741d9",
+    "#f08c00",
+    "#5c6b7a",
+    "#1c7ed6",
+    "#e8590c",
+    "#1b2a4a",
+    "#b08900",
+    "#d6336c",
+    "#9c36b5",
+    "#e0a800",
+    "#862e9c",
+    "#a61e4d",
+    "#a0522d",
+    "#4dabf7"
   ]
 }

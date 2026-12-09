@@ -1,24 +1,107 @@
 import names from '../data/names.json';
-import { TIER_LEVEL } from './players';
+import { generatePlayer, overall, POSITIONS, starters, teamRating, TIER_LEVEL, type Player } from './players';
+import { emptyLine, playGame, playerOfGame, type BoxLine, type Ev, type GameSim, type Lineup } from './match';
 
 export const LEAGUES = ['Ligue de quartier', 'Ligue régionale', 'Nationale B', 'Nationale A', 'Ligue Urbaine de Basket'];
 export const TEAM_NAME = names.teamName;
+export const TEAM_ABBR = 'HC';
+export const TEAM_COLOR = '#12b886';
 /** Index 0 = l'équipe du joueur. */
 export const ME = 0;
+/** Matchs joués pour figurer dans les classements individuels et les trophées. */
+export const MIN_GAMES = 5;
+/** Combien de tes derniers matchs gardent le détail action par action. */
+const KEEP_LOGS = 8;
+
+export type Stage = 'saison' | 'demi-finale' | 'finale';
 
 export interface Club {
   name: string;
+  /** Surnom seul (« Requins ») et sigle (« VAL »). */
+  nick: string;
+  abbr: string;
+  color: string;
   rating: number;
   wins: number;
   losses: number;
+  /** Points marqués et encaissés en saison régulière. */
+  pf: number;
+  pa: number;
+  /** Résultats dans l'ordre, « V » ou « D ». */
+  form: string;
+  /** Effectif des adversaires (vide pour ton équipe : c'est celui de la franchise). */
+  roster: Player[];
 }
 
-export interface MatchResult {
+/** Un match de la ligue, résumé. */
+export interface GameRecord {
+  /** Journée (0 à 13), puis 14 = demi-finales, 15 = finale. */
+  round: number;
+  stage: Stage;
   home: number;
   away: number;
-  homeScore: number;
-  awayScore: number;
-  stage: 'saison' | 'demi-finale' | 'finale';
+  hs: number;
+  as: number;
+  /** Nombre de prolongations. */
+  ot: number;
+  /** Joueur du match. */
+  top: { id: number; name: string; club: number; pts: number; reb: number; ast: number };
+}
+
+/** Tout le détail d'un de tes matchs. */
+export interface MatchDetail {
+  /** Index dans `games`. */
+  game: number;
+  periods: [number[], number[]];
+  box: [BoxLine[], BoxLine[]];
+  /** Action par action ; effacé pour les plus anciens matchs (sauvegarde légère). */
+  log: Ev[] | null;
+}
+
+/** Statistiques cumulées d'un joueur sur la saison régulière. */
+export interface SeasonLine extends BoxLine {
+  club: number;
+  gp: number;
+  age: number;
+}
+
+export type NightKind = 'pts' | 'reb' | 'ast' | 'tpm';
+/** Meilleures performances de la dernière journée. */
+export interface NightStat {
+  kind: NightKind;
+  id: number;
+  name: string;
+  club: number;
+  value: number;
+  game: number;
+}
+
+export type AwardKind = 'mvp' | 'scorer' | 'defense' | 'rookie';
+export const AWARD_NAMES: Record<AwardKind, { title: string; sub: string; short: string }> = {
+  mvp: { title: 'MVP', sub: 'Meilleur joueur de la saison', short: 'MVP' },
+  scorer: { title: 'Meilleur marqueur', sub: 'Plus de points par match', short: 'PTS' },
+  defense: { title: 'Défenseur de l’année', sub: 'Interceptions, contres et rebonds', short: 'DEF' },
+  rookie: { title: 'Révélation', sub: 'Meilleur joueur de 22 ans ou moins', short: 'REV' },
+};
+export interface AwardEntry {
+  id: number;
+  name: string;
+  club: number;
+  /** Note du classement, ramenée sur 100 pour le premier. */
+  score: number;
+  line: string;
+}
+export interface Award {
+  kind: AwardKind;
+  entries: AwardEntry[];
+}
+
+export interface Bracket {
+  /** Les 4 qualifiés, du 1er au 4e. */
+  seeds: number[];
+  /** Index des matchs dans `games` (1er contre 4e, 2e contre 3e). */
+  semis: number[];
+  final: number | null;
 }
 
 export interface Season {
@@ -29,11 +112,13 @@ export interface Season {
   rounds: [number, number][][];
   round: number;
   phase: 'saison' | 'playoffs' | 'terminée';
-  /** Prochain match des playoffs pour l'équipe du joueur, s'il y en a un. */
-  playoffOpponent: number | null;
-  playoffStage: 'demi-finale' | 'finale' | null;
   champion: number | null;
-  results: MatchResult[];
+  bracket: Bracket | null;
+  games: GameRecord[];
+  details: MatchDetail[];
+  stats: Record<number, SeasonLine>;
+  night: NightStat[];
+  awards: Award[] | null;
 }
 
 /** Calendrier « en cercle » : chaque équipe rencontre toutes les autres, à l'aller puis au retour. */
@@ -49,97 +134,271 @@ function roundRobin(n: number): [number, number][][] {
   return [...rounds, ...rounds.map((pairs) => pairs.map(([a, b]) => [b, a] as [number, number]))];
 }
 
-export function createSeason(rnd: () => number, number: number, tier: number, myRating: number): Season {
-  const used = new Set<string>();
-  const clubs: Club[] = [{ name: TEAM_NAME, rating: myRating, wins: 0, losses: 0 }];
-  while (clubs.length < 8) {
-    const name = `${names.nicknames[Math.floor(rnd() * names.nicknames.length)]} de ${names.cities[Math.floor(rnd() * names.cities.length)]}`;
-    if (used.has(name)) continue;
-    used.add(name);
-    const rating = Math.round(TIER_LEVEL[tier] + (rnd() - 0.4) * 14);
-    clubs.push({ name, rating, wins: 0, losses: 0 });
+/** Effectif adverse : un joueur par poste et trois remplaçants, autour du niveau visé. */
+function opponentRoster(rnd: () => number, club: number, level: number): Player[] {
+  const roster: Player[] = [];
+  for (let i = 0; i < 8; i++) {
+    // Ids négatifs : jamais confondus avec ceux de ta franchise.
+    const id = -(club * 10 + i + 1);
+    roster.push(generatePlayer(rnd, id, i < 5 ? level : level - 4, i < 5 ? POSITIONS[i] : undefined));
   }
-  return { number, tier, clubs, rounds: roundRobin(8), round: 0, phase: 'saison', playoffOpponent: null, playoffStage: null, champion: null, results: [] };
+  return roster;
 }
 
-/** Probabilité de victoire : 10 points d'écart ≈ 75 % de chances, +3 à domicile. */
+export function createSeason(rnd: () => number, number: number, tier: number, myRating: number): Season {
+  const cities = new Set<number>();
+  const nicks = new Set<number>();
+  const clubs: Club[] = [{ name: TEAM_NAME, nick: 'Hoopers', abbr: TEAM_ABBR, color: TEAM_COLOR, rating: myRating, wins: 0, losses: 0, pf: 0, pa: 0, form: '', roster: [] }];
+  while (clubs.length < 8) {
+    const c = Math.floor(rnd() * names.cities.length);
+    const n = Math.floor(rnd() * names.nicknames.length);
+    if (cities.has(c) || nicks.has(n)) continue;
+    cities.add(c);
+    nicks.add(n);
+    const target = TIER_LEVEL[tier] + (rnd() - 0.4) * 14;
+    const roster = opponentRoster(rnd, clubs.length, Math.round(target - 4));
+    clubs.push({
+      name: `${names.nicknames[n]} de ${names.cities[c]}`,
+      nick: names.nicknames[n],
+      abbr: names.cityAbbr[c],
+      color: names.colors[n],
+      rating: teamRating(roster),
+      wins: 0,
+      losses: 0,
+      pf: 0,
+      pa: 0,
+      form: '',
+      roster,
+    });
+  }
+  return { number, tier, clubs, rounds: roundRobin(8), round: 0, phase: 'saison', champion: null, bracket: null, games: [], details: [], stats: {}, night: [], awards: null };
+}
+
+/** Probabilité de victoire : 10 points d'écart ≈ 80 % de chances, +3 à domicile. */
 export function winChance(rating: number, opponent: number, home: boolean): number {
   return 1 / (1 + Math.pow(10, (opponent - rating - (home ? 3 : -3)) / 16));
 }
 
-export function simulate(rnd: () => number, homeRating: number, awayRating: number): [number, number] {
-  const homeWins = rnd() < winChance(homeRating, awayRating, true);
-  const base = 88 + Math.floor(rnd() * 22);
-  const margin = 1 + Math.floor(rnd() * 16);
-  return homeWins ? [base + margin, base] : [base, base + margin];
-}
+const diff = (c: Club) => c.pf - c.pa;
 
 export function standings(s: Season): number[] {
-  return s.clubs
-    .map((_, i) => i)
-    .sort((a, b) => s.clubs[b].wins - s.clubs[a].wins || s.clubs[b].rating - s.clubs[a].rating);
-}
-
-/**
- * Joue la prochaine journée (ou le prochain match de playoffs) et renvoie le match de l'équipe du joueur.
- * `myRating` est la note actuelle de l'équipe du joueur.
- */
-export function playNext(s: Season, rnd: () => number, myRating: number): MatchResult | null {
-  s.clubs[ME].rating = myRating;
-  if (s.phase === 'saison') {
-    let mine: MatchResult | null = null;
-    for (const [h, a] of s.rounds[s.round]) {
-      const [hs, as] = simulate(rnd, s.clubs[h].rating, s.clubs[a].rating);
-      const res: MatchResult = { home: h, away: a, homeScore: hs, awayScore: as, stage: 'saison' };
-      s.clubs[hs > as ? h : a].wins++;
-      s.clubs[hs > as ? a : h].losses++;
-      if (h === ME || a === ME) {
-        mine = res;
-        s.results.push(res);
-      }
-    }
-    s.round++;
-    if (s.round >= s.rounds.length) startPlayoffs(s);
-    return mine;
-  }
-  if (s.phase === 'playoffs' && s.playoffOpponent !== null && s.playoffStage) {
-    const opp = s.playoffOpponent;
-    const [hs, as] = simulate(rnd, myRating, s.clubs[opp].rating);
-    const res: MatchResult = { home: ME, away: opp, homeScore: hs, awayScore: as, stage: s.playoffStage };
-    s.results.push(res);
-    const won = hs > as;
-    if (s.playoffStage === 'demi-finale' && won) {
-      // L'autre demi-finale se joue entre les 2 équipes restantes du top 4.
-      const top = standings(s).slice(0, 4).filter((i) => i !== ME && i !== opp);
-      const [a, b] = top;
-      const [sa, sb] = simulate(rnd, s.clubs[a].rating, s.clubs[b].rating);
-      s.playoffOpponent = sa > sb ? a : b;
-      s.playoffStage = 'finale';
-    } else {
-      s.champion = won ? ME : opp;
-      s.phase = 'terminée';
-      s.playoffOpponent = null;
-      s.playoffStage = null;
-    }
-    return res;
-  }
-  return null;
-}
-
-function startPlayoffs(s: Season): void {
-  const order = standings(s);
-  const rank = order.indexOf(ME);
-  if (rank > 3) {
-    // Éliminé : le champion est tiré entre les deux premiers.
-    s.phase = 'terminée';
-    s.champion = order[0];
-    return;
-  }
-  s.phase = 'playoffs';
-  s.playoffStage = 'demi-finale';
-  s.playoffOpponent = order[3 - rank]; // 1er contre 4e, 2e contre 3e
+  return s.clubs.map((_, i) => i).sort((a, b) => s.clubs[b].wins - s.clubs[a].wins || diff(s.clubs[b]) - diff(s.clubs[a]) || s.clubs[b].rating - s.clubs[a].rating);
 }
 
 export function myRank(s: Season): number {
   return standings(s).indexOf(ME) + 1;
+}
+
+/** Composition d'un club adverse : ses 5 meilleurs titulaires, puis le banc. */
+export function clubLineup(c: Club): Lineup {
+  const five = starters(c.roster);
+  const bench = c.roster.filter((p) => !five.includes(p)).sort((a, b) => overall(b) - overall(a));
+  return { players: [...five, ...bench], rating: c.rating };
+}
+
+/** Prochain match de l'équipe du joueur : adversaire, domicile ou non, et tour. */
+export function nextFixture(s: Season): { opp: number; home: boolean; stage: Stage } | null {
+  if (s.phase === 'saison') {
+    const pair = s.rounds[s.round]?.find(([h, a]) => h === ME || a === ME);
+    return pair ? { opp: pair[0] === ME ? pair[1] : pair[0], home: pair[0] === ME, stage: 'saison' } : null;
+  }
+  const b = s.bracket;
+  if (s.phase !== 'playoffs' || !b) return null;
+  if (b.semis.length === 0) {
+    const i = b.seeds.indexOf(ME);
+    if (i < 0) return null;
+    const opp = b.seeds[3 - i];
+    return { opp, home: i < 2, stage: 'demi-finale' };
+  }
+  const [f1, f2] = b.semis.map((i) => winner(s.games[i]));
+  if (f1 !== ME && f2 !== ME) return null;
+  const opp = f1 === ME ? f2 : f1;
+  return { opp, home: b.seeds.indexOf(ME) < b.seeds.indexOf(opp), stage: 'finale' };
+}
+
+function addLine(s: Season, club: number, l: BoxLine, age: number): void {
+  const t = (s.stats[l.id] ??= { ...emptyLine({ id: l.id, name: l.name, position: l.pos }), club, gp: 0, age });
+  t.club = club;
+  t.name = l.name;
+  if (l.min > 0) t.gp++;
+  for (const k of ['min', 'pts', 'reb', 'oreb', 'ast', 'stl', 'blk', 'tov', 'fgm', 'fga', 'tpm', 'tpa', 'ftm', 'fta', 'pf'] as const) t[k] += l[k];
+}
+
+/** Joue un match, met à jour le classement et les statistiques, et garde le détail si c'est le tien. */
+function playOne(s: Season, rnd: () => number, h: number, a: number, stage: Stage, me: Lineup, ages: Map<number, number>): { index: number; sim: GameSim } {
+  const mine = h === ME || a === ME;
+  const lineup = (i: number) => (i === ME ? me : clubLineup(s.clubs[i]));
+  const sim = playGame(rnd, lineup(h), lineup(a), mine);
+  const [hs, as] = sim.score;
+  if (stage === 'saison') {
+    const H = s.clubs[h];
+    const A = s.clubs[a];
+    H.pf += hs;
+    H.pa += as;
+    A.pf += as;
+    A.pa += hs;
+    (hs > as ? H : A).wins++;
+    (hs > as ? A : H).losses++;
+    H.form += hs > as ? 'V' : 'D';
+    A.form += hs > as ? 'D' : 'V';
+    for (const l of sim.box[0]) addLine(s, h, l, ages.get(l.id) ?? 25);
+    for (const l of sim.box[1]) addLine(s, a, l, ages.get(l.id) ?? 25);
+  }
+  const potm = playerOfGame(sim);
+  const index = s.games.length;
+  s.games.push({
+    round: stage === 'saison' ? s.round : stage === 'demi-finale' ? s.rounds.length : s.rounds.length + 1,
+    stage,
+    home: h,
+    away: a,
+    hs,
+    as,
+    ot: sim.periods[0].length - 4,
+    top: { id: potm.line.id, name: potm.line.name, club: potm.side === 0 ? h : a, pts: potm.line.pts, reb: potm.line.reb, ast: potm.line.ast },
+  });
+  if (mine) {
+    s.details.push({ game: index, periods: sim.periods, box: sim.box, log: sim.log });
+    for (let i = 0; i < s.details.length - KEEP_LOGS; i++) s.details[i].log = null;
+  }
+  return { index, sim };
+}
+
+/** Meilleures performances d'un lot de matchs (la journée qui vient de se jouer). */
+function nightStats(s: Season, played: { index: number; sim: GameSim }[]): NightStat[] {
+  const out: NightStat[] = [];
+  for (const kind of ['pts', 'reb', 'ast', 'tpm'] as NightKind[]) {
+    let best: NightStat | null = null;
+    for (const { index, sim } of played) {
+      const g = s.games[index];
+      for (const side of [0, 1] as const) {
+        for (const l of sim.box[side]) {
+          if (!best || l[kind] > best.value) best = { kind, id: l.id, name: l.name, club: side === 0 ? g.home : g.away, value: l[kind], game: index };
+        }
+      }
+    }
+    if (best) out.push(best);
+  }
+  return out;
+}
+
+function ageMap(s: Season, me: Lineup): Map<number, number> {
+  const m = new Map<number, number>();
+  for (const p of me.players) m.set(p.id, p.age);
+  for (const c of s.clubs) for (const p of c.roster) m.set(p.id, p.age);
+  return m;
+}
+
+/**
+ * Joue la prochaine journée (ou le prochain tour de playoffs).
+ * Renvoie l'index de ton match dans `details`, ou null si tu ne jouais pas.
+ */
+export function playNext(s: Season, rnd: () => number, me: Lineup): number | null {
+  s.clubs[ME].rating = me.rating;
+  const ages = ageMap(s, me);
+  const before = s.details.length;
+  if (s.phase === 'saison') {
+    const played = s.rounds[s.round].map(([h, a]) => playOne(s, rnd, h, a, 'saison', me, ages));
+    s.night = nightStats(s, played);
+    s.round++;
+    if (s.round >= s.rounds.length) startPlayoffs(s, rnd, me, ages);
+  } else if (s.phase === 'playoffs' && s.bracket) {
+    playBracket(s, rnd, me, ages);
+  }
+  return s.details.length > before ? s.details.length - 1 : null;
+}
+
+export const winner = (g: GameRecord) => (g.hs > g.as ? g.home : g.away);
+
+/** Un tour de playoffs : les deux demi-finales, puis la finale. Sans toi, la suite se joue d'un coup. */
+function playBracket(s: Season, rnd: () => number, me: Lineup, ages: Map<number, number>): void {
+  const b = s.bracket!;
+  if (b.semis.length === 0) {
+    const [a, bb, c, d] = b.seeds;
+    const played = [playOne(s, rnd, a, d, 'demi-finale', me, ages), playOne(s, rnd, bb, c, 'demi-finale', me, ages)];
+    b.semis = played.map((x) => x.index);
+    s.night = nightStats(s, played);
+    // Toujours en course : la finale attendra le prochain match.
+    if (b.semis.some((i) => winner(s.games[i]) === ME)) return;
+  }
+  const [f1, f2] = b.semis.map((i) => winner(s.games[i]));
+  // Le mieux classé reçoit.
+  const [h, a] = b.seeds.indexOf(f1) < b.seeds.indexOf(f2) ? [f1, f2] : [f2, f1];
+  const fin = playOne(s, rnd, h, a, 'finale', me, ages);
+  b.final = fin.index;
+  if (h === ME || a === ME) s.night = nightStats(s, [fin]);
+  s.champion = winner(s.games[fin.index]);
+  s.phase = 'terminée';
+}
+
+function startPlayoffs(s: Season, rnd: () => number, me: Lineup, ages: Map<number, number>): void {
+  s.awards = computeAwards(s);
+  s.bracket = { seeds: standings(s).slice(0, 4), semis: [], final: null };
+  s.phase = 'playoffs';
+  // Pas qualifié : les playoffs se jouent sans toi, d'un coup.
+  if (!s.bracket.seeds.includes(ME)) playBracket(s, rnd, me, ages);
+}
+
+// ---------- Moyennes et trophées ----------
+
+export const perGame = (l: SeasonLine, k: keyof BoxLine) => (l.gp ? (l[k] as number) / l.gp : 0);
+export const pct = (made: number, att: number) => (att ? Math.round((made / att) * 1000) / 10 : 0);
+export const fmt1 = (v: number) => v.toFixed(1).replace('.', ',');
+
+export function statLine(l: SeasonLine): string {
+  return `${fmt1(perGame(l, 'pts'))} pts · ${fmt1(perGame(l, 'reb'))} reb · ${fmt1(perGame(l, 'ast'))} pd`;
+}
+
+/** Classement d'une statistique par match (joueurs avec assez de matchs). */
+export function leaders(s: Season, value: (l: SeasonLine) => number, n = 5): SeasonLine[] {
+  const minGp = Math.min(MIN_GAMES, Math.max(1, Math.floor(s.round / 2)));
+  return Object.values(s.stats)
+    .filter((l) => l.gp >= minGp)
+    .sort((a, b) => value(b) - value(a))
+    .slice(0, n);
+}
+
+export function computeAwards(s: Season): Award[] {
+  const winPct = (club: number) => {
+    const c = s.clubs[club];
+    return c.wins + c.losses ? c.wins / (c.wins + c.losses) : 0;
+  };
+  const rate = (l: SeasonLine, k: keyof BoxLine) => perGame(l, k);
+  const formulas: Record<AwardKind, { value: (l: SeasonLine) => number; filter?: (l: SeasonLine) => boolean; line: (l: SeasonLine) => string }> = {
+    mvp: {
+      value: (l) => (rate(l, 'pts') + 1.1 * rate(l, 'reb') + 1.4 * rate(l, 'ast') + 1.8 * (rate(l, 'stl') + rate(l, 'blk')) - rate(l, 'tov')) * (0.55 + winPct(l.club)),
+      line: (l) => `${statLine(l)} · ${Math.round(winPct(l.club) * 100)} % de victoires`,
+    },
+    scorer: { value: (l) => rate(l, 'pts'), line: (l) => `${fmt1(rate(l, 'pts'))} pts · ${fmt1(pct(l.fgm, l.fga))} % aux tirs · ${l.tpm} à 3 pts` },
+    defense: {
+      value: (l) => 2 * (rate(l, 'stl') + rate(l, 'blk')) + 0.5 * rate(l, 'reb') - 0.3 * rate(l, 'pf'),
+      line: (l) => `${fmt1(rate(l, 'stl'))} int · ${fmt1(rate(l, 'blk'))} ctr · ${fmt1(rate(l, 'reb'))} reb`,
+    },
+    rookie: { value: (l) => rate(l, 'pts') + rate(l, 'reb') + rate(l, 'ast'), filter: (l) => l.age <= 22, line: statLine },
+  };
+  return (Object.keys(formulas) as AwardKind[])
+    .map((kind) => {
+      const f = formulas[kind];
+      const list = Object.values(s.stats)
+        .filter((l) => l.gp >= MIN_GAMES && (!f.filter || f.filter(l)))
+        .sort((a, b) => f.value(b) - f.value(a))
+        .slice(0, 3);
+      const top = list.length ? f.value(list[0]) : 1;
+      return { kind, entries: list.map((l) => ({ id: l.id, name: l.name, club: l.club, score: Math.round((100 * f.value(l)) / (top || 1)), line: f.line(l) })) };
+    })
+    .filter((a) => a.entries.length > 0);
+}
+
+/** Club déjà qualifié pour le top 4, déjà éliminé, ou encore en course. */
+export function raceStatus(s: Season, club: number): 'qualifié' | 'éliminé' | null {
+  if (s.phase !== 'saison') return s.bracket?.seeds.includes(club) ? 'qualifié' : 'éliminé';
+  const left = s.rounds.length - s.round;
+  const order = standings(s);
+  const w = s.clubs[club].wins;
+  // Qualifié : moins de 4 équipes peuvent encore le rattraper.
+  const chasers = order.filter((i) => i !== club && s.clubs[i].wins + left >= w).length;
+  if (chasers < 4) return 'qualifié';
+  // Éliminé : 4 équipes ont déjà plus de victoires qu'il ne peut en avoir.
+  const ahead = order.filter((i) => i !== club && s.clubs[i].wins > w + left).length;
+  if (ahead >= 4) return 'éliminé';
+  return null;
 }

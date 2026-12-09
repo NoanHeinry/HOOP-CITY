@@ -35,7 +35,8 @@ describe('saison', () => {
     const rnd = createRandom(11);
     const s = createSeason(rnd, 1, 0, 60);
     expect(s.rounds).toHaveLength(14);
-    for (let i = 0; i < 30 && s.phase !== 'terminée'; i++) playNext(s, rnd, 60);
+    const me = { players: (['MEN', 'ARR', 'AIL', 'AF', 'PIV'] as const).map((pos, i) => generatePlayer(rnd, i + 1, 40, pos)), rating: 60 };
+    for (let i = 0; i < 30 && s.phase !== 'terminée'; i++) playNext(s, rnd, me);
     expect(s.phase).toBe('terminée');
     expect(s.champion).not.toBeNull();
     const games = s.clubs.reduce((n, c) => n + c.wins + c.losses, 0);
@@ -52,7 +53,9 @@ describe('équipe dans le jeu', () => {
     expect(g.state.season).not.toBeNull();
     g.tick(MATCH_INTERVAL);
     expect(g.state.stats.wins + g.state.stats.losses).toBe(1);
-    expect(g.state.season!.results.some((r) => r.home === ME || r.away === ME)).toBe(true);
+    expect(g.state.season!.details).toHaveLength(1);
+    const game = g.state.season!.games[g.state.season!.details[0].game];
+    expect(game.home === ME || game.away === ME).toBe(true);
   });
   it('entraîner coûte des dollars et améliore le joueur', () => {
     const g = new Game();

@@ -26,6 +26,7 @@ npm run build    # version de production dans dist/
 - [x] J1 : boucle idle (dollars, fans, achats, sauvegarde)
 - [x] J2 : équipe, matchs, saison, gains hors ligne, prestige, objectifs
 - [x] J3 : ville visuelle (quartiers du Port et du Campus, bonus de voisinage, cycle jour/nuit, foule, bateaux et voitures)
+- [x] Matchs et saisons détaillés (inspirés de l'appli Parquet) : moteur action par action, box score, scénario, carte des tirs, statistiques de toute la ligue, course aux playoffs, tableau des playoffs, trophées individuels, palmarès et records
 
 Mode debug : ajouter `#debug` à l'adresse, ou Maj + D.
 

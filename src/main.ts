@@ -13,6 +13,7 @@ import { renderThumbnails } from './render/thumbnails';
 import { clearLocal, exportSave, importSave, loadLocal, saveLocal } from './save/save';
 import { DistrictTags } from './ui/districts';
 import { FranchisePanel } from './ui/franchise';
+import { MatchCard } from './ui/matchCard';
 import { Toolbar, type Tool } from './ui/toolbar';
 import { formatNumber } from './utils/format';
 
@@ -152,6 +153,8 @@ const franchise = new FranchisePanel(
   (text, kind) => toolbar.toast(text, kind),
 );
 
+const matchCard = new MatchCard(app, (detail) => franchise.openMatch(detail));
+
 const districtTags = new DistrictTags(app, game, (id) => city.districtCenter(id), (id) => {
   if (!game.unlockDistrict(id)) return;
   city.setDistricts(game.state.districts);
@@ -167,9 +170,11 @@ const districtTags = new DistrictTags(app, game, (id) => city.districtCenter(id)
 function showEvents(): void {
   for (const e of game.events.splice(0)) {
     if (e.kind === 'match') {
-      const r = e.result;
-      const score = r.home === 0 ? `${r.homeScore}-${r.awayScore}` : `${r.awayScore}-${r.homeScore}`;
-      toolbar.toast(`${e.won ? 'Victoire' : 'Défaite'} ${score} contre les ${e.opponent} · +${formatNumber(e.rewardFans)} fans`, e.won ? 'good' : 'bad');
+      const r = e.report;
+      const score = r.home ? `${r.game.hs}-${r.game.as}` : `${r.game.as}-${r.game.hs}`;
+      // Écran Franchise ouvert : un simple message ; sinon la carte d'après-match.
+      if (franchise.open) toolbar.toast(`${r.won ? 'Victoire' : 'Défaite'} ${score} contre les ${r.opp.nick} · +${formatNumber(e.rewardFans)} fans`, r.won ? 'good' : 'bad');
+      else matchCard.show(r, e.rewardFans);
     } else if (e.kind === 'objective') {
       toolbar.toast(`Objectif atteint : ${e.text}${e.reward ? ` · +${formatNumber(e.reward)} $` : ''}`, 'good');
     } else {

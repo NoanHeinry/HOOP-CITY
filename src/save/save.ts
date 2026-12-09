@@ -1,6 +1,6 @@
 import { newGameState, type GameState } from '../core/game';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 const KEY = 'hoop-city-save';
 
 interface SaveFile {
@@ -18,6 +18,8 @@ const MIGRATIONS: Record<number, (s: SaveFile) => SaveFile> = {
   1: (s) => ({ ...s, version: 2, state: { ...newGameState(), ...s.state, totalFans: s.state.fans ?? 0 } }),
   // v2 → v3 (J3) : la carte s'agrandit par quartiers ; l'ancienne ville devient le centre-ville (mêmes cases).
   2: (s) => ({ ...s, version: 3, state: { ...s.state, districts: ['centre'] } }),
+  // v3 → v4 : palmarès et records ; l'ancienne saison (sans statistiques) est recommencée par le jeu.
+  3: (s) => ({ ...s, version: 4, state: { ...s.state, history: [], records: {} } }),
 };
 
 export function serialize(state: GameState, now = Date.now()): string {
@@ -51,6 +53,8 @@ export function deserialize(text: string): GameState {
     freeAgents: Array.isArray(s.freeAgents) ? s.freeAgents : [],
     upgrades: { ...base.upgrades, ...s.upgrades },
     stats: { ...base.stats, ...s.stats },
+    history: Array.isArray(s.history) ? s.history : [],
+    records: s.records && typeof s.records === 'object' ? s.records : {},
   };
 }
 

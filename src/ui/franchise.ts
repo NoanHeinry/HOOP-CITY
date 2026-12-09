@@ -1,14 +1,15 @@
 import { MAX_ROSTER, TEAM_UNLOCK_FANS, type Game } from '../core/game';
 import { overall, POSITION_NAMES, POSITIONS, STAT_KEYS, teamProfile, type Player, type StatKey } from '../core/players';
 import { UPGRADES } from '../core/prestige';
-import { LEAGUES, ME, myRank, standings, TEAM_NAME } from '../core/season';
+import { fmt1, LEAGUES, perGame, pct, TEAM_NAME } from '../core/season';
 import { formatNumber } from '../utils/format';
 import { ICON } from './icons';
 import { avatar } from './avatar';
 import { crest } from './playerArt';
+import { renderMatch, type MatchUi } from './matchView';
+import { currentRound, renderHistory, renderMatches, renderSeasonReport } from './seasonView';
 
-
-type Tab = 'equipe' | 'saison' | 'recrutement' | 'heritage';
+type Tab = 'equipe' | 'matchs' | 'saison' | 'recrutement' | 'palmares' | 'heritage';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const STAT_LABEL: Record<StatKey, string> = { tir: 'Tir', defense: 'Défense', passe: 'Passe', rebond: 'Rebond', physique: 'Physique' };
@@ -33,6 +34,12 @@ export class FranchisePanel {
   private tab: Tab = 'equipe';
   private shownRevision = -1;
   private selected: number | null = null;
+  /** Journée affichée dans l'onglet Matchs (null = la plus récente). */
+  private round: number | null = null;
+  /** Match ouvert (index dans les détails de la saison) et son onglet. */
+  private match: number | null = null;
+  private matchSeason = 0;
+  private mui: MatchUi = { tab: 'resume', period: 0, filter: [0, 0] };
   private game: Game;
   private readonly onRelocate: () => void;
   private readonly toast: (text: string, kind?: 'info' | 'bad' | 'good') => void;
@@ -48,7 +55,7 @@ export class FranchisePanel {
           <header class="fr-head">
             <div class="fr-team">${crest(40)}<div><small id="frLeague"></small><h2>${esc(TEAM_NAME)}</h2></div></div>
             <nav class="fr-tabs">
-              <button data-tab="equipe" class="on">Effectif</button><button data-tab="saison">Saison</button><button data-tab="recrutement">Recrutement</button><button data-tab="heritage">Héritage</button>
+              <button data-tab="equipe" class="on">Effectif</button><button data-tab="matchs">Matchs</button><button data-tab="saison">Saison</button><button data-tab="recrutement">Recrutement</button><button data-tab="palmares">Palmarès</button><button data-tab="heritage">Héritage</button>
             </nav>
             <div class="next-match"><span id="matchTimer"></span><button data-act="play">Jouer</button></div>
             <button class="round" data-act="close" aria-label="Fermer">${ICON.close(18)}</button>
@@ -65,12 +72,30 @@ export class FranchisePanel {
     });
     // Un seul écouteur pour tout l'écran : le contenu est redessiné sans perdre les clics.
     this.el.addEventListener('click', (e) => {
-      const t = (e.target as HTMLElement).closest<HTMLElement>('button, [data-pick]');
+      const t = (e.target as HTMLElement).closest<HTMLElement>('button, [data-pick], [data-match]');
       if (!t) return;
       if (t.dataset.tab) {
-        this.tab = t.dataset.tab as Tab;
-        this.el.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b === t));
-        this.selected = null;
+        this.setTab(t.dataset.tab as Tab);
+        if (this.tab === 'matchs') this.match = null;
+        this.redraw(true);
+        return;
+      }
+      if (t.dataset.match) {
+        this.showMatch(Number(t.dataset.match));
+        return;
+      }
+      if (t.dataset.mtab) {
+        this.mui.tab = t.dataset.mtab as MatchUi['tab'];
+        this.redraw();
+        return;
+      }
+      if (t.dataset.period) {
+        this.mui.period = Number(t.dataset.period);
+        this.redraw();
+        return;
+      }
+      if (t.dataset.round) {
+        this.round = Number(t.dataset.round);
         this.redraw();
         return;
       }
@@ -80,11 +105,40 @@ export class FranchisePanel {
       }
       this.act(t.dataset.act ?? '', Number(t.dataset.id));
     });
+    // Filtre par joueur de la carte des tirs.
+    this.el.addEventListener('change', (e) => {
+      const sel = e.target as HTMLSelectElement;
+      if (!sel.dataset.shooter) return;
+      this.mui.filter[Number(sel.dataset.shooter) as 0 | 1] = Number(sel.value);
+      this.redraw();
+    });
+  }
+
+  private setTab(tab: Tab): void {
+    this.tab = tab;
+    this.el.querySelectorAll<HTMLElement>('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+    this.selected = null;
+  }
+
+  private showMatch(detail: number): void {
+    this.match = detail;
+    this.matchSeason = this.game.state.season?.number ?? 0;
+    this.mui = { tab: 'resume', period: 0, filter: [0, 0] };
+    this.redraw(true);
+  }
+
+  /** Ouvre l'écran d'un de tes matchs (depuis la carte d'après-match). */
+  openMatch(detail: number): void {
+    this.setTab('matchs');
+    this.el.hidden = false;
+    this.showMatch(detail);
   }
 
   setGame(game: Game): void {
     this.game = game;
     this.selected = null;
+    this.match = null;
+    this.round = null;
     this.shownRevision = -1;
   }
 
@@ -98,9 +152,10 @@ export class FranchisePanel {
     this.redraw();
   }
 
-  private redraw(): void {
+  private redraw(top = false): void {
     this.shownRevision = -1;
     this.refresh();
+    if (top) this.body.scrollTop = 0;
   }
 
   /** Premier clic : sélectionne un joueur. Second clic sur un autre : échange les deux. */
@@ -135,6 +190,10 @@ export class FranchisePanel {
       case 'deselect':
         this.selected = null;
         break;
+      case 'matches':
+        this.match = null;
+        this.redraw(true);
+        return;
       case 'train':
         if (!g.train(id)) this.toast('Pas assez de dollars pour cet entraînement', 'bad');
         break;
@@ -183,7 +242,7 @@ export class FranchisePanel {
       playBtn.hidden = true;
     } else {
       playBtn.hidden = false;
-      const label = s.phase === 'terminée' ? 'Nouvelle saison' : s.phase === 'playoffs' ? `Playoffs, ${s.playoffStage}` : `Journée ${s.round + 1}/${s.rounds.length}`;
+      const label = s.phase === 'terminée' ? 'Nouvelle saison' : s.phase === 'playoffs' ? (s.bracket?.semis.length ? 'Finale' : 'Demi-finales') : `Journée ${s.round + 1}/${s.rounds.length}`;
       this.timer.textContent = `${label} · ${Math.max(0, Math.ceil(g.state.nextMatchIn))} s`;
     }
     if (this.shownRevision === g.revision) return;
@@ -196,10 +255,19 @@ export class FranchisePanel {
   private render(): string {
     const g = this.game;
     if (this.tab === 'heritage') return this.renderLegacy();
+    if (this.tab === 'palmares') return renderHistory(g);
     if (!g.teamFounded()) {
       return `<div class="fr-empty">${crest(72)}<h3>Pas encore d'équipe</h3><p>Atteins ${TEAM_UNLOCK_FANS} fans pour fonder les ${esc(TEAM_NAME)} : 5 joueurs t'attendent.</p></div>`;
     }
-    if (this.tab === 'saison') return this.renderSeason();
+    const s = g.state.season!;
+    if (this.tab === 'saison') return renderSeasonReport(g, s);
+    if (this.tab === 'matchs') {
+      // Le match ouvert appartient à une saison terminée : retour à la liste.
+      if (this.match !== null && (this.matchSeason !== s.number || !s.details[this.match])) this.match = null;
+      if (this.match !== null) return renderMatch(s, s.details[this.match], this.mui);
+      const details = new Map(s.details.map((d, i) => [d.game, i]));
+      return renderMatches(g, s, this.round ?? currentRound(s), details);
+    }
     if (this.tab === 'recrutement') return this.renderMarket();
     return this.renderTeam();
   }
@@ -231,6 +299,20 @@ export class FranchisePanel {
       ${hex(overall(p))}<span class="bn-face">${avatar(p)}</span><span class="pc-pos">${p.position}</span>
       <div class="bn-name"><small>${esc(first)}</small><b>${esc(last)}</b></div>${crest(20)}
     </div>`;
+  }
+
+  /** Moyennes du joueur cette saison (s'il a joué). */
+  private seasonLine(id: number): string {
+    const l = this.game.state.season?.stats[id];
+    if (!l || !l.gp) return '<p class="fr-hint">Pas encore de match joué cette saison.</p>';
+    const items: [string, string][] = [
+      [fmt1(perGame(l, 'pts')), 'pts'],
+      [fmt1(perGame(l, 'reb')), 'reb'],
+      [fmt1(perGame(l, 'ast')), 'pd'],
+      [`${fmt1(pct(l.fgm, l.fga))} %`, 'aux tirs'],
+      [String(l.gp), 'matchs'],
+    ];
+    return `<div class="season-line"><small>Cette saison</small>${items.map(([v, k]) => `<div><b>${v}</b><span>${k}</span></div>`).join('')}</div>`;
   }
 
   private statBars(p: Pick<Player, 'stats'>): string {
@@ -265,6 +347,7 @@ export class FranchisePanel {
       ? `<div class="fr-detail r-${RARITY_CLASS[sel.rarity]}">
           <div class="det-head"><span class="det-face r-${RARITY_CLASS[sel.rarity]}">${avatar(sel)}</span>${hex(overall(sel))}<div><small>${POSITION_NAMES[sel.position]} · ${sel.age} ans · ${sel.rarity}${sel.trait ? ` · ${esc(sel.trait)}` : ''}</small><h3>${esc(sel.name)}</h3></div></div>
           <ul class="bars">${this.statBars(sel)}</ul>
+          ${this.seasonLine(sel.id)}
           <p class="fr-hint">Clique sur un autre joueur pour l'échanger avec ${esc(split(sel.name)[1])}.</p>
           <div class="det-actions">
             <button class="cta" data-act="train" data-id="${sel.id}">Entraîner · ${formatNumber(g.trainCost(sel))} $</button>
@@ -297,47 +380,6 @@ export class FranchisePanel {
           </div>
         </div>
         ${side}
-      </div>`;
-  }
-
-  private renderSeason(): string {
-    const s = this.game.state.season!;
-    const rows = standings(s)
-      .map((i, rank) => {
-        const c = s.clubs[i];
-        return `<tr class="${i === ME ? 'me' : ''}${rank === 3 ? ' cut' : ''}"><td>${rank + 1}</td><td>${i === ME ? crest(16) : ''}${esc(c.name)}</td><td>${c.wins}</td><td>${c.losses}</td><td>${i === ME ? this.game.rating() : c.rating}</td></tr>`;
-      })
-      .join('');
-    const results = [...s.results]
-      .reverse()
-      .slice(0, 8)
-      .map((r) => {
-        const meHome = r.home === ME;
-        const won = meHome ? r.homeScore > r.awayScore : r.awayScore > r.homeScore;
-        const opp = s.clubs[meHome ? r.away : r.home].name;
-        const score = meHome ? `${r.homeScore} – ${r.awayScore}` : `${r.awayScore} – ${r.homeScore}`;
-        return `<li class="${won ? 'win' : 'loss'}"><b>${won ? 'V' : 'D'}</b><span class="score">${score}</span><span>${meHome ? 'contre' : 'chez'} ${esc(opp)}</span>${r.stage !== 'saison' ? `<em>${r.stage}</em>` : ''}</li>`;
-      })
-      .join('');
-    const phase =
-      s.phase === 'terminée'
-        ? s.champion === ME
-          ? 'Champion ! Montée à la prochaine saison.'
-          : 'Saison terminée.'
-        : s.phase === 'playoffs'
-          ? `Playoffs : ${s.playoffStage} contre ${esc(s.clubs[s.playoffOpponent!].name)}`
-          : `${myRank(s)}e · les 4 premiers vont en playoffs, le champion monte de ligue`;
-    const win = this.game.matchReward(true);
-    return `<div class="kpis">
-        <div><small>Saison ${s.number}</small><b>${LEAGUES[s.tier]}</b></div>
-        <div><small>Classement</small><b>${myRank(s)}<sup>e</sup> / ${s.clubs.length}</b></div>
-        <div><small>Hype</small><b>+${Math.round(this.game.state.hype * 100)} %</b></div>
-        <div><small>Victoire</small><b>+${formatNumber(win.fans)} fans</b></div>
-      </div>
-      <p class="fr-hint">${phase}</p>
-      <div class="season-grid">
-        <div class="box"><h3>Classement</h3><table class="standings"><thead><tr><th>#</th><th>Équipe</th><th>V</th><th>D</th><th>Note</th></tr></thead><tbody>${rows}</tbody></table></div>
-        <div class="box"><h3>Derniers matchs</h3>${results ? `<ul class="results">${results}</ul>` : '<p class="fr-hint">Aucun match joué.</p>'}</div>
       </div>`;
   }
 
