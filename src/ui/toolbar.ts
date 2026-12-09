@@ -340,7 +340,9 @@ export class Toolbar {
       '#teamLine',
       !s
         ? 'Franchise'
-        : game.draftOpen()
+        : game.guidedOffseason()
+          ? 'Intersaison · à toi de jouer'
+          : game.draftOpen()
           ? `Draft ouverte · ${Math.ceil(st.draft!.timer)} s`
           : s.phase === 'terminée'
             ? `Saison · ${Math.ceil(st.nextMatchIn)} s`
