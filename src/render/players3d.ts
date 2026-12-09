@@ -42,7 +42,7 @@ let kitPromise: Promise<Kit> | null = null;
 async function loadKit(): Promise<Kit> {
   const loader = new GLTFLoader();
   const [char, ...anims] = await Promise.all(
-    ['character-medium', 'idle', 'shoot', 'jump', 'run'].map((n) => loader.loadAsync(`${BASE}${n}.glb`)),
+    ['character-medium', 'idle', 'shoot', 'jump'].map((n) => loader.loadAsync(`${BASE}${n}.gltf.json`)),
   );
   const clips: Record<string, THREE.AnimationClip> = {};
   for (const a of anims) for (const c of a.animations) if (!c.name.includes('Targeting')) clips[c.name.toLowerCase()] = c;
