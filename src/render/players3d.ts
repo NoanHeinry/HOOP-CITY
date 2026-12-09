@@ -11,7 +11,6 @@ import { lookOf, type Look } from '../ui/playerArt';
  * une fois dans une pose. Les cartes affichent ces photos.
  */
 
-const BASE = `${import.meta.env.BASE_URL}characters/`;
 const TEX = 1024;
 
 type Part = 'head' | 'torso' | 'hips' | 'thigh' | 'shin' | 'foot' | 'upperArm' | 'foreArm' | 'hand';
@@ -40,14 +39,14 @@ interface Kit {
 let kitPromise: Promise<Kit> | null = null;
 
 async function loadKit(): Promise<Kit> {
+  const { CHARACTER_FILES: F } = await import('./characterAssets');
   const loader = new GLTFLoader();
-  const [char, ...anims] = await Promise.all(
-    ['character-medium', 'idle', 'shoot', 'jump'].map((n) => loader.loadAsync(`${BASE}${n}.gltf.json`)),
-  );
+  const parse = (buf: ArrayBuffer) => loader.parseAsync(buf, '');
+  const [char, ...anims] = await Promise.all([F.character(), F.idle(), F.shoot(), F.jump()].map(parse));
   const clips: Record<string, THREE.AnimationClip> = {};
   for (const a of anims) for (const c of a.animations) if (!c.name.includes('Targeting')) clips[c.name.toLowerCase()] = c;
   const img = new Image();
-  img.src = `${BASE}base-skin.png`;
+  img.src = F.skin;
   await img.decode();
 
   // Chaque triangle reçoit la partie du corps de l'os qui le déforme le plus.
@@ -216,7 +215,7 @@ export async function renderPlayerPhotos(players: { player: Pick<Player, 'id'>; 
   const out = new Map<string, string>();
   if (!players.length) return out;
   const k = await kit();
-  await document.fonts?.load('800 40px "Barlow Condensed"').catch(() => undefined);
+  await Promise.race([document.fonts?.load('800 40px "Barlow Condensed"'), new Promise((r) => setTimeout(r, 1500))]).catch(() => undefined);
   let renderer: THREE.WebGLRenderer;
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });

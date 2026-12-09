@@ -31,4 +31,4 @@ Mode debug : ajouter `#debug` à l'adresse, ou Maj + D.
 
 ## Crédits
 
-- Personnages 3D : « Animated Characters Protagonists » de Kenney (www.kenney.nl), licence CC0. Fichiers dans `public/characters/`.
+- Personnages 3D : « Animated Characters Protagonists » de Kenney (www.kenney.nl), licence CC0. Fichiers dans `src/assets/characters/`.

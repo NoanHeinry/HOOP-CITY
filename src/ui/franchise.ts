@@ -249,8 +249,9 @@ export class FranchisePanel {
         m.forEach((v, k) => photos.set(k, v));
         this.redraw();
       })
-      .catch(() => {
-        /* le dessin vectoriel reste affiché */
+      .catch((e) => {
+        // Le dessin vectoriel reste affiché.
+        console.warn('Photos 3D des joueurs indisponibles', e);
       });
   }
 
