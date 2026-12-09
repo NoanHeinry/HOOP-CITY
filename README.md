@@ -32,6 +32,7 @@ npm run simulate # joueur automatique sur 100 h, rapport dans docs/simulation-10
 - [x] J3 : ville visuelle (quartiers du Port et du Campus, bonus de voisinage, cycle jour/nuit, foule, bateaux et voitures)
 - [x] Matchs et saisons détaillés (inspirés de l'appli Parquet) : moteur action par action, box score, scénario, carte des tirs, statistiques de toute la ligue, course aux playoffs, tableau des playoffs, trophées individuels, palmarès et records
 - [x] J4 (alpha) : draft annuelle, niveaux de bâtiments plafonnés par la ligue, entraînement limité par saison, économie réglée sur 100 h simulées, tutoriel, 24 succès, sons et musique, bouton « Donner mon avis », paquet itch.io
+- [x] Gestion d'équipe (0.5) : salaires en part des revenus de la ville, plafond et taxe de luxe, contrats de 1 à 4 saisons et écran Contrats entre deux saisons, tactique (rythme, attaque, défense) contre le style de chaque adversaire, conseil du coach. Vérifié par `scripts/compare.sim.ts` (joueur naïf contre joueur malin, voir `docs/simulation-equipe.md`)
 
 Mode debug : ajouter `#debug` à l'adresse, ou Maj + D.
 

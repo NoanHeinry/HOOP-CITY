@@ -24,7 +24,7 @@ it(`simule ${HOURS} h de jeu`, () => {
   const lines = [
     `# Simulation de ${HOURS} h de jeu actif`,
     '',
-    `Joueur automatique : achète le meilleur rapport production/prix, recrute, entraîne, débloque les quartiers, choisit à la draft améliore ses bâtiments et déménage quand ça rapporte au moins la moitié des trophées déjà gagnés. Calcul : ${Math.round(performance.now() - t0)} ms.`,
+    `Joueur automatique : achète le meilleur rapport production/prix, recrute, entraîne, suit le conseil du coach, gère ses contrats sous le plafond, débloque les quartiers, choisit à la draft, améliore ses bâtiments et déménage quand ça rapporte au moins la moitié des trophées déjà gagnés. Calcul : ${Math.round(performance.now() - t0)} ms.`,
     '',
     `Achats : ${r.waits.length}, attente médiane entre deux achats : ${Math.round(median)} s.`,
     '',
