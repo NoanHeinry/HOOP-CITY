@@ -1,5 +1,6 @@
 import { BASE_HOME_EDGE } from '../core/facilities';
 import { RECORD_NAMES, type Game, type RecordKey } from '../core/game';
+import { currentIdentity, teamName } from '../core/identity';
 import { overall, POSITIONS } from '../core/players';
 import {
   AWARD_NAMES,
@@ -248,7 +249,7 @@ export function renderSeasonReport(game: Game, s: Season): string {
   const sentence =
     s.phase === 'terminée'
       ? s.champion === ME
-        ? `Les Hoopers remportent la ${LEAGUES[s.tier]} et montent de ligue.`
+        ? `Les ${esc(currentIdentity().nick)} remportent la ${LEAGUES[s.tier]} et montent de ligue.`
         : `Champion : ${esc(s.clubs[s.champion ?? 0].name)}. Nouvelle saison dans quelques secondes.`
       : s.phase === 'playoffs'
         ? s.bracket?.seeds.includes(ME)
@@ -285,7 +286,7 @@ export function renderHistory(game: Game): string {
   const titles = h.filter((x) => x.result === 'champion').length;
   const hero = `<section class="hero">
       <span class="ghost">${titles}</span>
-      <small class="eyebrow">Hoopers de Hoop City</small>
+      <small class="eyebrow">${esc(teamName(currentIdentity()))}</small>
       <h2 class="giant">Palmarès</h2>
       <p>${h.length ? `${h.length} saison${h.length > 1 ? 's' : ''} terminée${h.length > 1 ? 's' : ''}, ${titles} titre${titles > 1 ? 's' : ''}.` : 'Termine ta première saison pour écrire l’histoire de la franchise.'}</p>
       <div class="hero-kpis">

@@ -1,10 +1,10 @@
 # Simulation de 100 h de jeu actif
 
-Joueur automatique : achète le meilleur rapport production/prix, recrute, entraîne, suit le conseil du coach, gère ses contrats sous le plafond, débloque les quartiers, choisit à la draft, améliore ses bâtiments et déménage quand ça rapporte au moins la moitié des trophées déjà gagnés. Calcul : 68597 ms.
+Joueur automatique : achète le meilleur rapport production/prix, recrute, entraîne, suit le conseil du coach, gère ses contrats sous le plafond, débloque les quartiers, choisit à la draft, améliore ses bâtiments et déménage quand ça rapporte au moins la moitié des trophées déjà gagnés. Calcul : 454558 ms.
 
-Achats : 67338, attente médiane entre deux achats : 0 s.
+Achats : 22819, attente médiane entre deux achats : 0 s.
 
-Réglages : prix × 1.25 par exemplaire, amélioration = prix de base × 6 × 1.4^(niveau − 1), production × 2 tous les 10 niveaux, 5 niveaux par ligue, 50,0 M fans pour le 1er trophée, 0.003 $/s par fan.
+Réglages : prix × 1.25 par exemplaire, amélioration = prix de base × 10 × 1.15^(niveau − 1), étoiles aux niveaux 10, 25, 50, 100 (production × 2 chacune), niveau max par ligue 24 / 49 / 74 / 99 / 1000, 2,00 Md fans pour le 1er trophée, 0.003 $/s par fan assis (500 places de base).
 
 Le joueur automatique joue sans pause et sans hésiter : un humain mettra plutôt 1,5 à 2 fois plus de temps pour chaque étape.
 
@@ -14,147 +14,144 @@ Le joueur automatique joue sans pause et sans hésiter : un humain mettra plutô
 |---|---|
 | 0 min 00 | 1er bâtiment : Playground |
 | 1 min 30 | 1er bâtiment : Stand de snacks |
-| 2 min 40 | Équipe fondée |
-| 3 min 10 | 1er bâtiment : Panier Percé |
-| 4 min 10 | 1er bâtiment : Boutique de maillots |
-| 4 min 10 | 1re victoire |
-| 4 min 50 | 1er bâtiment : Gymnase |
-| 5 min 10 | 1er bâtiment : Bar sportif |
-| 6 min 10 | 1re amélioration de bâtiment |
-| 7 min 20 | 1er bâtiment : Bitume |
-| 8 min 00 | 1er bâtiment : Radio locale |
-| 10 min 50 | Quartier débloqué : Le Port |
-| 11 min 40 | 1er bâtiment : Salle de shoot |
-| 12 min 00 | 1er bâtiment : Salle de musculation |
-| 12 min 50 | 1er bâtiment : Semelle d'Or |
-| 14 min 10 | 1re saison terminée |
-| 16 min 40 | 1er bâtiment : Rétro 98 |
-| 22 min 10 | 1er bâtiment : Arena |
-| 22 min 10 | 1re arena |
-| 26 min 20 | 1er titre |
-| 26 min 20 | Montée en Ligue régionale |
-| 29 min 00 | Quartier débloqué : Le Campus |
-| 49 min 10 | Montée en Nationale B |
-| 1 h 01 | Montée en Nationale A |
-| 1 h 24 | Déménagement n° 1 |
-| 1 h 24 | Tous les objectifs guidés |
-| 1 h 38 | 1er bâtiment : Centre d'entraînement |
-| 2 h 49 | Déménagement n° 2 |
-| 3 h 56 | Déménagement n° 3 |
-| 5 h 52 | Déménagement n° 4 |
-| 7 h 40 | Montée en Ligue Urbaine de Basket |
-| 8 h 07 | Déménagement n° 5 |
-| 10 h 41 | Déménagement n° 6 |
-| 13 h 56 | Déménagement n° 7 |
-| 17 h 47 | Déménagement n° 8 |
-| 23 h 00 | Déménagement n° 9 |
-| 29 h 37 | Déménagement n° 10 |
-| 39 h 03 | Déménagement n° 11 |
-| 51 h 22 | Déménagement n° 12 |
-| 68 h 39 | Déménagement n° 13 |
-| 91 h 18 | Déménagement n° 14 |
+| 2 min 30 | Équipe fondée |
+| 3 min 50 | 1er bâtiment : Boutique de maillots |
+| 4 min 40 | 1er bâtiment : Gymnase |
+| 4 min 40 | 1er bâtiment : Bar sportif |
+| 4 min 40 | 1re victoire |
+| 6 min 40 | 1re amélioration de bâtiment |
+| 8 min 30 | 1re étoile ★ |
+| 10 min 30 | 1er bâtiment : Radio locale |
+| 10 min 30 | Quartier débloqué : Le Port |
+| 13 min 00 | 1er bâtiment : Arena |
+| 13 min 00 | 1re arena |
+| 13 min 10 | 1er bâtiment : Centre d'entraînement |
+| 13 min 10 | 1re saison terminée |
+| 25 min 20 | Quartier débloqué : Le Campus |
+| 25 min 20 | 1er titre |
+| 25 min 20 | Montée en Ligue régionale |
+| 25 min 20 | 1re étoile ★★ |
+| 37 min 30 | Montée en Nationale B |
+| 37 min 30 | 1re étoile ★★★ |
+| 49 min 40 | Montée en Nationale A |
+| 1 h 01 | Montée en Ligue Urbaine de Basket |
+| 1 h 05 | Déménagement n° 1 |
+| 1 h 05 | Tous les objectifs guidés |
+| 2 h 15 | Déménagement n° 2 |
+| 3 h 47 | Déménagement n° 3 |
+| 5 h 20 | Déménagement n° 4 |
+| 7 h 22 | Déménagement n° 5 |
+| 8 h 51 | 1re étoile ★★★★ |
+| 9 h 25 | Déménagement n° 6 |
+| 12 h 48 | Déménagement n° 7 |
+| 16 h 54 | Déménagement n° 8 |
+| 22 h 59 | Déménagement n° 9 |
+| 31 h 29 | Déménagement n° 10 |
+| 44 h 45 | Déménagement n° 11 |
+| 64 h 08 | Déménagement n° 12 |
+| 93 h 23 | Déménagement n° 13 |
 
 ## Heure par heure
 
 | Heure | Achats | Plus longue attente | $/s | Fans | Ligue | Note | Trophées gagnés | Marketing | Déménagements | Bâtiments | Améliorations |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 1698 | 1 min 30 | 156 k | 16,2 M | Nationale B | 64 | 0 | 0 | 0 | 135 | 1,57 k |
-| 2 | 967 | 12 min 29 | 33,1 k | 2,39 M | Ligue de quartier | 50 | 1 | 1 | 1 | 93 | 2,44 k |
-| 3 | 962 | 29 min 20 | 1,37 k | 54,6 k | Ligue de quartier | 45 | 2 | 1 | 2 | 57 | 3,31 k |
-| 4 | 1812 | 3 min 30 | 247 | 6,25 k | Ligue de quartier | 41 | 3 | 1 | 3 | 38 | 5,00 k |
-| 5 | 1184 | 20 min 19 | 607 k | 37,1 M | Ligue régionale | 62 | 3 | 1 | 3 | 135 | 6,09 k |
-| 6 | 1384 | 28 min 30 | 1,06 k | 36,3 k | Ligue de quartier | 40 | 5 | 2 | 4 | 53 | 7,42 k |
-| 7 | 1754 | 23 min 20 | 1,11 M | 65,8 M | Nationale B | 64 | 5 | 2 | 4 | 138 | 9,10 k |
-| 8 | 1479 | 21 min 40 | 5,89 M | 383 M | Ligue Urbaine de Basket | 89 | 5 | 2 | 4 | 138 | 10,6 k |
-| 9 | 1956 | 14 min 09 | 1,28 M | 80,8 M | Nationale B | 67 | 8 | 3 | 5 | 135 | 12,4 k |
-| 10 | 615 | 45 min 00 | 7,06 M | 378 M | Nationale A | 82 | 8 | 3 | 5 | 135 | 13,0 k |
-| 11 | 1556 | 33 min 50 | 59,9 k | 2,29 M | Ligue de quartier | 49 | 12 | 4 | 6 | 90 | 14,5 k |
-| 12 | 1448 | 29 min 40 | 3,26 M | 138 M | Nationale B | 68 | 12 | 4 | 6 | 138 | 15,9 k |
-| 13 | 1240 | 33 min 50 | 14,7 M | 692 M | Ligue Urbaine de Basket | 88 | 12 | 4 | 6 | 138 | 17,1 k |
-| 14 | 1046 | 45 min 20 | 774 | 15,9 k | Ligue de quartier | 44 | 18 | 5 | 7 | 35 | 18,1 k |
-| 15 | 1759 | 17 min 30 | 2,90 M | 109 M | Nationale B | 70 | 18 | 5 | 7 | 135 | 19,8 k |
-| 16 | 1718 | 33 min 10 | 19,5 M | 753 M | Ligue Urbaine de Basket | 92 | 18 | 5 | 7 | 135 | 21,5 k |
-| 17 | 671 | 2 min 10 | 54,0 M | 2,27 Md | Ligue Urbaine de Basket | 98 | 18 | 5 | 7 | 135 | 22,2 k |
-| 18 | 732 | 2 min 20 | 38,9 k | 1,20 M | Ligue régionale | 47 | 27 | 6 | 8 | 90 | 22,8 k |
-| 19 | 2106 | 18 min 49 | 6,58 M | 322 M | Nationale A | 82 | 27 | 6 | 8 | 138 | 24,9 k |
-| 20 | 1222 | 42 min 00 | 36,3 M | 1,29 Md | Ligue Urbaine de Basket | 95 | 27 | 6 | 8 | 138 | 26,1 k |
-| 21 | 816 | 2 min 20 | 76,9 M | 3,36 Md | Ligue Urbaine de Basket | 101 | 27 | 6 | 8 | 138 | 26,9 k |
-| 22 | 296 | 3 min 00 | 100 M | 6,31 Md | Ligue Urbaine de Basket | 105 | 27 | 6 | 8 | 138 | 27,2 k |
-| 23 | 213 | 3 min 40 | 124 M | 9,79 Md | Ligue Urbaine de Basket | 106 | 27 | 6 | 8 | 138 | 27,4 k |
-| 24 | 2451 | 17 min 19 | 12,4 M | 363 M | Nationale A | 80 | 41 | 7 | 9 | 135 | 29,8 k |
-| 25 | 1649 | 18 min 00 | 48,9 M | 1,77 Md | Ligue Urbaine de Basket | 94 | 41 | 7 | 9 | 135 | 31,4 k |
-| 26 | 502 | 2 min 10 | 139 M | 4,51 Md | Ligue Urbaine de Basket | 97 | 41 | 7 | 9 | 135 | 31,9 k |
-| 27 | 398 | 2 min 00 | 236 M | 8,59 Md | Ligue Urbaine de Basket | 98 | 41 | 7 | 9 | 135 | 32,3 k |
-| 28 | 227 | 2 min 30 | 358 M | 13,1 Md | Ligue Urbaine de Basket | 99 | 41 | 7 | 9 | 135 | 32,5 k |
-| 29 | 206 | 2 min 40 | 462 M | 18,3 Md | Ligue Urbaine de Basket | 101 | 41 | 7 | 9 | 135 | 32,7 k |
-| 30 | 1284 | 6 min 30 | 1,45 M | 31,8 M | Ligue régionale | 61 | 62 | 8 | 10 | 138 | 33,9 k |
-| 31 | 1250 | 32 min 09 | 20,0 M | 563 M | Nationale A | 78 | 62 | 8 | 10 | 138 | 35,1 k |
-| 32 | 1792 | 33 min 00 | 74,8 M | 2,21 Md | Ligue Urbaine de Basket | 94 | 62 | 8 | 10 | 138 | 36,9 k |
-| 33 | 555 | 1 min 50 | 163 M | 5,68 Md | Ligue Urbaine de Basket | 95 | 62 | 8 | 10 | 138 | 37,5 k |
-| 34 | 372 | 1 min 50 | 329 M | 10,2 Md | Ligue Urbaine de Basket | 96 | 62 | 8 | 10 | 138 | 37,9 k |
-| 35 | 228 | 2 min 20 | 497 M | 15,4 Md | Ligue Urbaine de Basket | 97 | 62 | 8 | 10 | 138 | 38,1 k |
-| 36 | 136 | 5 min 00 | 675 M | 21,6 Md | Ligue Urbaine de Basket | 98 | 62 | 8 | 10 | 138 | 38,2 k |
-| 37 | 176 | 5 min 40 | 793 M | 29,3 Md | Ligue Urbaine de Basket | 101 | 62 | 8 | 10 | 138 | 38,4 k |
-| 38 | 135 | 6 min 50 | 920 M | 37,6 Md | Ligue Urbaine de Basket | 102 | 62 | 8 | 10 | 138 | 38,5 k |
-| 39 | 108 | 1 min 30 | 983 M | 47,4 Md | Ligue Urbaine de Basket | 104 | 62 | 8 | 10 | 138 | 38,6 k |
-| 40 | 2523 | 17 min 29 | 17,5 M | 430 M | Nationale A | 79 | 93 | 10 | 11 | 138 | 41,0 k |
-| 41 | 1829 | 21 min 40 | 97,8 M | 2,50 Md | Ligue Urbaine de Basket | 93 | 93 | 10 | 11 | 138 | 42,9 k |
-| 42 | 650 | 1 min 30 | 271 M | 6,93 Md | Ligue Urbaine de Basket | 95 | 93 | 10 | 11 | 138 | 43,5 k |
-| 43 | 327 | 2 min 00 | 408 M | 12,4 Md | Ligue Urbaine de Basket | 95 | 93 | 10 | 11 | 138 | 43,8 k |
-| 44 | 253 | 3 min 00 | 753 M | 18,9 Md | Ligue Urbaine de Basket | 96 | 93 | 10 | 11 | 138 | 44,1 k |
-| 45 | 172 | 4 min 40 | 980 M | 27,6 Md | Ligue Urbaine de Basket | 98 | 93 | 10 | 11 | 138 | 44,3 k |
-| 46 | 180 | 4 min 50 | 1,23 Md | 37,5 Md | Ligue Urbaine de Basket | 97 | 93 | 10 | 11 | 138 | 44,4 k |
-| 47 | 150 | 4 min 50 | 1,74 Md | 49,9 Md | Ligue Urbaine de Basket | 98 | 93 | 10 | 11 | 138 | 44,6 k |
-| 48 | 180 | 4 min 00 | 2,15 Md | 63,1 Md | Ligue Urbaine de Basket | 99 | 93 | 10 | 11 | 138 | 44,8 k |
-| 49 | 105 | 5 min 20 | 2,51 Md | 76,8 Md | Ligue Urbaine de Basket | 100 | 93 | 10 | 11 | 138 | 44,9 k |
-| 50 | 90 | 6 min 10 | 2,70 Md | 90,8 Md | Ligue Urbaine de Basket | 101 | 93 | 10 | 11 | 138 | 45,0 k |
-| 51 | 81 | 6 min 29 | 2,71 Md | 105 Md | Ligue Urbaine de Basket | 103 | 93 | 10 | 11 | 138 | 45,0 k |
-| 52 | 1887 | 11 min 09 | 5,46 M | 139 M | Nationale B | 72 | 140 | 12 | 12 | 138 | 46,8 k |
-| 53 | 1490 | 34 min 30 | 62,7 M | 1,33 Md | Ligue Urbaine de Basket | 94 | 140 | 12 | 12 | 138 | 48,3 k |
-| 54 | 1474 | 10 min 10 | 281 M | 5,95 Md | Ligue Urbaine de Basket | 95 | 140 | 12 | 12 | 138 | 49,8 k |
-| 55 | 435 | 1 min 40 | 572 M | 12,4 Md | Ligue Urbaine de Basket | 95 | 140 | 12 | 12 | 138 | 50,2 k |
-| 56 | 253 | 3 min 50 | 894 M | 20,4 Md | Ligue Urbaine de Basket | 96 | 140 | 12 | 12 | 138 | 50,4 k |
-| 57 | 277 | 3 min 30 | 1,28 Md | 31,1 Md | Ligue Urbaine de Basket | 97 | 140 | 12 | 12 | 138 | 50,7 k |
-| 58 | 176 | 4 min 10 | 1,75 Md | 44,0 Md | Ligue Urbaine de Basket | 99 | 140 | 12 | 12 | 138 | 50,9 k |
-| 59 | 177 | 4 min 40 | 2,24 Md | 59,0 Md | Ligue Urbaine de Basket | 100 | 140 | 12 | 12 | 138 | 51,1 k |
-| 60 | 122 | 5 min 00 | 2,74 Md | 74,9 Md | Ligue Urbaine de Basket | 100 | 140 | 12 | 12 | 138 | 51,2 k |
-| 61 | 104 | 5 min 40 | 3,12 Md | 91,3 Md | Ligue Urbaine de Basket | 102 | 140 | 12 | 12 | 138 | 51,3 k |
-| 62 | 94 | 7 min 00 | 3,27 Md | 108 Md | Ligue Urbaine de Basket | 103 | 140 | 12 | 12 | 138 | 51,4 k |
-| 63 | 60 | 2 min 20 | 3,83 Md | 126 Md | Ligue Urbaine de Basket | 103 | 140 | 12 | 12 | 138 | 51,5 k |
-| 64 | 98 | 5 min 30 | 4,42 Md | 144 Md | Ligue Urbaine de Basket | 103 | 140 | 12 | 12 | 138 | 51,6 k |
-| 65 | 47 | 7 min 20 | 3,97 Md | 164 Md | Ligue Urbaine de Basket | 105 | 140 | 12 | 12 | 138 | 51,6 k |
-| 66 | 71 | 8 min 10 | 3,76 Md | 184 Md | Ligue Urbaine de Basket | 107 | 140 | 12 | 12 | 138 | 51,7 k |
-| 67 | 9 | 21 min 30 | 4,13 Md | 205 Md | Ligue Urbaine de Basket | 106 | 140 | 12 | 12 | 138 | 51,7 k |
-| 68 | 16 | 19 min 50 | 4,72 Md | 229 Md | Ligue Urbaine de Basket | 106 | 140 | 12 | 12 | 138 | 51,7 k |
-| 69 | 1271 | 6 min 30 | 3,78 M | 48,8 M | Ligue régionale | 63 | 210 | 16 | 13 | 138 | 52,8 k |
-| 70 | 1860 | 20 min 50 | 75,5 M | 1,35 Md | Ligue Urbaine de Basket | 92 | 210 | 16 | 13 | 138 | 54,7 k |
-| 71 | 1604 | 46 min 40 | 274 M | 5,03 Md | Ligue Urbaine de Basket | 95 | 210 | 16 | 13 | 138 | 56,3 k |
-| 72 | 619 | 1 min 20 | 767 M | 13,2 Md | Ligue Urbaine de Basket | 96 | 210 | 16 | 13 | 138 | 56,9 k |
-| 73 | 329 | 3 min 00 | 1,33 Md | 24,2 Md | Ligue Urbaine de Basket | 97 | 210 | 16 | 13 | 138 | 57,2 k |
-| 74 | 228 | 3 min 10 | 1,98 Md | 38,7 Md | Ligue Urbaine de Basket | 99 | 210 | 16 | 13 | 138 | 57,5 k |
-| 75 | 214 | 3 min 30 | 2,45 Md | 57,4 Md | Ligue Urbaine de Basket | 102 | 210 | 16 | 13 | 138 | 57,7 k |
-| 76 | 173 | 4 min 20 | 3,11 Md | 77,2 Md | Ligue Urbaine de Basket | 102 | 210 | 16 | 13 | 138 | 57,9 k |
-| 77 | 122 | 4 min 40 | 3,58 Md | 97,8 Md | Ligue Urbaine de Basket | 104 | 210 | 16 | 13 | 138 | 58,0 k |
-| 78 | 92 | 6 min 20 | 4,02 Md | 119 Md | Ligue Urbaine de Basket | 105 | 210 | 16 | 13 | 138 | 58,1 k |
-| 79 | 80 | 1 min 50 | 4,17 Md | 141 Md | Ligue Urbaine de Basket | 105 | 210 | 16 | 13 | 138 | 58,2 k |
-| 80 | 74 | 7 min 30 | 4,29 Md | 165 Md | Ligue Urbaine de Basket | 107 | 210 | 16 | 13 | 138 | 58,2 k |
-| 81 | 72 | 2 min 20 | 4,90 Md | 190 Md | Ligue Urbaine de Basket | 105 | 210 | 16 | 13 | 138 | 58,3 k |
-| 82 | 41 | 12 min 39 | 5,59 Md | 215 Md | Ligue Urbaine de Basket | 107 | 210 | 16 | 13 | 138 | 58,3 k |
-| 83 | 18 | 16 min 00 | 6,48 Md | 245 Md | Ligue Urbaine de Basket | 106 | 210 | 16 | 13 | 138 | 58,4 k |
-| 84 | 54 | 3 min 20 | 7,19 Md | 276 Md | Ligue Urbaine de Basket | 105 | 210 | 16 | 13 | 138 | 58,4 k |
-| 85 | 93 | 10 min 50 | 8,09 Md | 309 Md | Ligue Urbaine de Basket | 106 | 210 | 16 | 13 | 138 | 58,5 k |
-| 86 | 39 | 14 min 40 | 8,63 Md | 343 Md | Ligue Urbaine de Basket | 107 | 210 | 16 | 13 | 138 | 58,5 k |
-| 87 | 87 | 3 min 30 | 9,58 Md | 378 Md | Ligue Urbaine de Basket | 107 | 210 | 16 | 13 | 138 | 58,6 k |
-| 88 | 31 | 16 min 19 | 10,5 Md | 414 Md | Ligue Urbaine de Basket | 107 | 210 | 16 | 13 | 138 | 58,7 k |
-| 89 | 38 | 16 min 20 | 11,6 Md | 451 Md | Ligue Urbaine de Basket | 107 | 210 | 16 | 13 | 138 | 58,7 k |
-| 90 | 25 | 3 min 30 | 12,7 Md | 492 Md | Ligue Urbaine de Basket | 107 | 210 | 16 | 13 | 138 | 58,7 k |
-| 91 | 73 | 10 min 29 | 13,9 Md | 537 Md | Ligue Urbaine de Basket | 106 | 210 | 16 | 13 | 138 | 58,8 k |
-| 92 | 1875 | 14 min 29 | 19,7 M | 274 M | Nationale B | 63 | 315 | 20 | 14 | 138 | 60,5 k |
-| 93 | 1845 | 32 min 20 | 155 M | 2,23 Md | Ligue Urbaine de Basket | 87 | 315 | 20 | 14 | 138 | 62,4 k |
-| 94 | 1475 | 10 min 10 | 699 M | 10,1 Md | Ligue Urbaine de Basket | 94 | 315 | 20 | 14 | 138 | 63,9 k |
-| 95 | 365 | 2 min 20 | 1,62 Md | 22,4 Md | Ligue Urbaine de Basket | 94 | 315 | 20 | 14 | 138 | 64,2 k |
-| 96 | 332 | 2 min 40 | 2,69 Md | 40,4 Md | Ligue Urbaine de Basket | 95 | 315 | 20 | 14 | 138 | 64,6 k |
-| 97 | 293 | 3 min 00 | 4,52 Md | 63,2 Md | Ligue Urbaine de Basket | 96 | 315 | 20 | 14 | 138 | 64,8 k |
-| 98 | 198 | 3 min 10 | 5,60 Md | 88,1 Md | Ligue Urbaine de Basket | 97 | 315 | 20 | 14 | 138 | 65,0 k |
-| 99 | 143 | 3 min 40 | 7,64 Md | 115 Md | Ligue Urbaine de Basket | 96 | 315 | 20 | 14 | 138 | 65,2 k |
-| 100 | 142 | 3 min 50 | 9,53 Md | 144 Md | Ligue Urbaine de Basket | 98 | 315 | 20 | 14 | 138 | 65,3 k |
+| 1 | 740 | 1 min 30 | 2,28 M | 1,66 Md | Nationale A | 75 | 0 | 0 | 0 | 118 | 5,09 k |
+| 2 | 799 | 2 min 20 | 1,12 M | 1,30 Md | Ligue régionale | 59 | 1 | 1 | 1 | 115 | 9,71 k |
+| 3 | 447 | 7 min 59 | 166 k | 249 M | Ligue de quartier | 49 | 2 | 1 | 2 | 86 | 11,8 k |
+| 4 | 782 | 35 min 40 | 213 k | 64,8 M | Ligue régionale | 54 | 3 | 1 | 3 | 103 | 16,9 k |
+| 5 | 587 | 2 min 40 | 2,59 M | 4,88 Md | Nationale B | 71 | 3 | 1 | 3 | 118 | 20,1 k |
+| 6 | 792 | 2 min 50 | 1,86 M | 1,48 Md | Ligue régionale | 56 | 5 | 2 | 4 | 121 | 25,1 k |
+| 7 | 222 | 1 min 50 | 5,79 M | 11,9 Md | Nationale A | 77 | 5 | 2 | 4 | 121 | 25,4 k |
+| 8 | 801 | 7 min 00 | 2,07 M | 2,22 Md | Ligue régionale | 59 | 8 | 3 | 5 | 124 | 31,0 k |
+| 9 | 244 | 1 min 30 | 6,91 M | 19,6 Md | Ligue Urbaine de Basket | 87 | 8 | 3 | 5 | 124 | 31,4 k |
+| 10 | 502 | 17 min 59 | 428 k | 549 M | Ligue de quartier | 49 | 12 | 4 | 6 | 86 | 34,2 k |
+| 11 | 560 | 19 min 50 | 7,14 M | 13,7 Md | Nationale B | 65 | 12 | 4 | 6 | 121 | 37,9 k |
+| 12 | 526 | 1 min 00 | 11,4 M | 40,2 Md | Ligue Urbaine de Basket | 88 | 12 | 4 | 6 | 121 | 40,4 k |
+| 13 | 446 | 2 min 20 | 361 k | 107 M | Ligue de quartier | 43 | 18 | 5 | 7 | 86 | 42,5 k |
+| 14 | 763 | 5 min 40 | 15,9 M | 20,5 Md | Nationale A | 68 | 18 | 5 | 7 | 121 | 47,5 k |
+| 15 | 371 | 1 min 50 | 29,5 M | 51,6 Md | Ligue Urbaine de Basket | 85 | 18 | 5 | 7 | 121 | 48,6 k |
+| 16 | 234 | 1 min 40 | 27,7 M | 101 Md | Ligue Urbaine de Basket | 98 | 18 | 5 | 7 | 121 | 49,0 k |
+| 17 | 331 | 2 min 49 | 65,8 k | 9,77 M | Ligue de quartier | 44 | 27 | 6 | 8 | 46 | 50,4 k |
+| 18 | 623 | 20 min 10 | 11,5 M | 11,1 Md | Nationale B | 63 | 27 | 6 | 8 | 121 | 54,7 k |
+| 19 | 455 | 2 min 10 | 23,1 M | 47,8 Md | Ligue Urbaine de Basket | 93 | 27 | 6 | 8 | 121 | 56,9 k |
+| 20 | 209 | 1 min 30 | 27,9 M | 105 Md | Ligue Urbaine de Basket | 97 | 27 | 6 | 8 | 121 | 57,4 k |
+| 21 | 167 | 2 min 50 | 44,0 M | 186 Md | Ligue Urbaine de Basket | 100 | 27 | 6 | 8 | 121 | 57,8 k |
+| 22 | 89 | 3 min 10 | 43,3 M | 280 Md | Ligue Urbaine de Basket | 102 | 27 | 6 | 8 | 121 | 58,0 k |
+| 23 | 138 | 2 min 40 | 196 | 1,05 k | Ligue de quartier | 51 | 41 | 7 | 9 | 13 | 58,3 k |
+| 24 | 997 | 3 min 10 | 11,0 M | 24,0 Md | Nationale A | 83 | 41 | 7 | 9 | 124 | 65,6 k |
+| 25 | 302 | 1 min 40 | 45,5 M | 75,7 Md | Ligue Urbaine de Basket | 92 | 41 | 7 | 9 | 124 | 66,3 k |
+| 26 | 183 | 3 min 00 | 42,9 M | 154 Md | Ligue Urbaine de Basket | 95 | 41 | 7 | 9 | 124 | 66,7 k |
+| 27 | 151 | 2 min 30 | 51,0 M | 244 Md | Ligue Urbaine de Basket | 98 | 41 | 7 | 9 | 124 | 67,0 k |
+| 28 | 130 | 2 min 10 | 65,7 M | 357 Md | Ligue Urbaine de Basket | 101 | 41 | 7 | 9 | 124 | 67,4 k |
+| 29 | 101 | 2 min 10 | 59,6 M | 490 Md | Ligue Urbaine de Basket | 104 | 41 | 7 | 9 | 124 | 67,5 k |
+| 30 | 119 | 2 min 20 | 56,8 M | 633 Md | Ligue Urbaine de Basket | 107 | 41 | 7 | 9 | 124 | 67,8 k |
+| 31 | 72 | 3 min 00 | 45,2 M | 800 Md | Ligue Urbaine de Basket | 109 | 41 | 7 | 9 | 124 | 67,9 k |
+| 32 | 831 | 3 min 00 | 13,3 M | 10,8 Md | Nationale B | 69 | 62 | 8 | 10 | 124 | 73,5 k |
+| 33 | 527 | 1 min 00 | 19,1 M | 48,0 Md | Ligue Urbaine de Basket | 88 | 62 | 8 | 10 | 124 | 76,0 k |
+| 34 | 213 | 1 min 50 | 33,7 M | 105 Md | Ligue Urbaine de Basket | 94 | 62 | 8 | 10 | 124 | 76,4 k |
+| 35 | 143 | 3 min 00 | 49,1 M | 186 Md | Ligue Urbaine de Basket | 98 | 62 | 8 | 10 | 124 | 76,6 k |
+| 36 | 133 | 2 min 10 | 62,4 M | 281 Md | Ligue Urbaine de Basket | 101 | 62 | 8 | 10 | 124 | 77,0 k |
+| 37 | 103 | 2 min 20 | 70,0 M | 400 Md | Ligue Urbaine de Basket | 103 | 62 | 8 | 10 | 124 | 77,2 k |
+| 38 | 107 | 2 min 10 | 61,0 M | 540 Md | Ligue Urbaine de Basket | 106 | 62 | 8 | 10 | 124 | 77,4 k |
+| 39 | 84 | 2 min 30 | 42,4 M | 702 Md | Ligue Urbaine de Basket | 109 | 62 | 8 | 10 | 124 | 77,5 k |
+| 40 | 108 | 2 min 50 | 50,6 M | 868 Md | Ligue Urbaine de Basket | 109 | 62 | 8 | 10 | 124 | 77,6 k |
+| 41 | 133 | 2 min 40 | 59,3 M | 1,07 Bn | Ligue Urbaine de Basket | 109 | 62 | 8 | 10 | 124 | 78,0 k |
+| 42 | 172 | 2 min 10 | 76,4 M | 1,27 Bn | Ligue Urbaine de Basket | 109 | 62 | 8 | 10 | 124 | 78,5 k |
+| 43 | 147 | 2 min 50 | 88,1 M | 1,49 Bn | Ligue Urbaine de Basket | 109 | 62 | 8 | 10 | 124 | 78,8 k |
+| 44 | 9 | 11 min 10 | 94,9 M | 1,75 Bn | Ligue Urbaine de Basket | 109 | 62 | 8 | 10 | 124 | 78,8 k |
+| 45 | 579 | 13 min 30 | 6,02 M | 1,60 Md | Ligue régionale | 56 | 93 | 10 | 11 | 124 | 84,1 k |
+| 46 | 601 | 1 min 30 | 15,6 M | 44,0 Md | Nationale A | 74 | 93 | 10 | 11 | 124 | 87,0 k |
+| 47 | 313 | 1 min 50 | 30,8 M | 97,1 Md | Ligue Urbaine de Basket | 86 | 93 | 10 | 11 | 124 | 87,6 k |
+| 48 | 178 | 3 min 00 | 58,4 M | 175 Md | Ligue Urbaine de Basket | 94 | 93 | 10 | 11 | 124 | 88,0 k |
+| 49 | 106 | 2 min 00 | 71,6 M | 292 Md | Ligue Urbaine de Basket | 100 | 93 | 10 | 11 | 124 | 88,2 k |
+| 50 | 115 | 1 min 40 | 83,5 M | 430 Md | Ligue Urbaine de Basket | 102 | 93 | 10 | 11 | 124 | 88,3 k |
+| 51 | 123 | 1 min 40 | 81,9 M | 612 Md | Ligue Urbaine de Basket | 104 | 93 | 10 | 11 | 124 | 88,5 k |
+| 52 | 138 | 1 min 40 | 77,9 M | 810 Md | Ligue Urbaine de Basket | 107 | 93 | 10 | 11 | 124 | 88,8 k |
+| 53 | 187 | 1 min 50 | 81,2 M | 1,03 Bn | Ligue Urbaine de Basket | 108 | 93 | 10 | 11 | 124 | 89,2 k |
+| 54 | 164 | 2 min 50 | 93,8 M | 1,27 Bn | Ligue Urbaine de Basket | 109 | 93 | 10 | 11 | 124 | 89,6 k |
+| 55 | 24 | 9 min 30 | 104 M | 1,57 Bn | Ligue Urbaine de Basket | 109 | 93 | 10 | 11 | 124 | 89,7 k |
+| 56 | 5 | 16 min 00 | 99,8 M | 1,86 Bn | Ligue Urbaine de Basket | 109 | 93 | 10 | 11 | 124 | 89,7 k |
+| 57 | 2 | 22 min 59 | 107 M | 2,15 Bn | Ligue Urbaine de Basket | 109 | 93 | 10 | 11 | 124 | 89,7 k |
+| 58 | 3 | 30 min 00 | 108 M | 2,44 Bn | Ligue Urbaine de Basket | 109 | 93 | 10 | 11 | 124 | 89,7 k |
+| 59 | 1 | 33 min 30 | 116 M | 2,73 Bn | Ligue Urbaine de Basket | 109 | 93 | 10 | 11 | 124 | 89,7 k |
+| 60 | 2 | 41 min 40 | 116 M | 3,04 Bn | Ligue Urbaine de Basket | 109 | 93 | 10 | 11 | 124 | 89,7 k |
+| 61 | 1 | 51 min 10 | 120 M | 3,35 Bn | Ligue Urbaine de Basket | 109 | 93 | 10 | 11 | 124 | 89,7 k |
+| 62 | 1 | 52 min 30 | 125 M | 3,63 Bn | Ligue Urbaine de Basket | 109 | 93 | 10 | 11 | 124 | 89,7 k |
+| 63 | 17 | 59 min 50 | 147 M | 3,98 Bn | Ligue Urbaine de Basket | 109 | 93 | 10 | 11 | 124 | 89,7 k |
+| 64 | 8 | 10 min 39 | 148 M | 4,37 Bn | Ligue Urbaine de Basket | 109 | 93 | 10 | 11 | 124 | 89,7 k |
+| 65 | 1002 | 11 min 10 | 23,9 M | 30,4 Md | Ligue Urbaine de Basket | 80 | 140 | 12 | 12 | 121 | 97,2 k |
+| 66 | 238 | 2 min 00 | 44,5 M | 111 Md | Ligue Urbaine de Basket | 96 | 140 | 12 | 12 | 121 | 97,7 k |
+| 67 | 164 | 2 min 50 | 68,4 M | 233 Md | Ligue Urbaine de Basket | 102 | 140 | 12 | 12 | 121 | 98,2 k |
+| 68 | 144 | 2 min 10 | 59,5 M | 392 Md | Ligue Urbaine de Basket | 107 | 140 | 12 | 12 | 121 | 98,6 k |
+| 69 | 96 | 2 min 40 | 48,9 M | 570 Md | Ligue Urbaine de Basket | 109 | 140 | 12 | 12 | 121 | 98,8 k |
+| 70 | 90 | 2 min 50 | 54,2 M | 771 Md | Ligue Urbaine de Basket | 107 | 140 | 12 | 12 | 121 | 98,9 k |
+| 71 | 82 | 2 min 30 | 60,2 M | 987 Md | Ligue Urbaine de Basket | 109 | 140 | 12 | 12 | 121 | 99,1 k |
+| 72 | 133 | 2 min 20 | 67,9 M | 1,22 Bn | Ligue Urbaine de Basket | 109 | 140 | 12 | 12 | 121 | 99,3 k |
+| 73 | 195 | 2 min 00 | 85,7 M | 1,50 Bn | Ligue Urbaine de Basket | 109 | 140 | 12 | 12 | 121 | 99,9 k |
+| 74 | 160 | 3 min 09 | 110 M | 1,83 Bn | Ligue Urbaine de Basket | 109 | 140 | 12 | 12 | 121 | 100 k |
+| 75 | 10 | 10 min 30 | 111 M | 2,16 Bn | Ligue Urbaine de Basket | 109 | 140 | 12 | 12 | 121 | 100 k |
+| 76 | 4 | 17 min 40 | 120 M | 2,49 Bn | Ligue Urbaine de Basket | 109 | 140 | 12 | 12 | 121 | 100 k |
+| 77 | 3 | 23 min 30 | 120 M | 2,82 Bn | Ligue Urbaine de Basket | 109 | 140 | 12 | 12 | 121 | 100 k |
+| 78 | 2 | 30 min 00 | 129 M | 3,13 Bn | Ligue Urbaine de Basket | 109 | 140 | 12 | 12 | 121 | 100 k |
+| 79 | 1 | 38 min 09 | 129 M | 3,44 Bn | Ligue Urbaine de Basket | 109 | 140 | 12 | 12 | 121 | 100 k |
+| 80 | 2 | 43 min 50 | 137 M | 3,76 Bn | Ligue Urbaine de Basket | 109 | 140 | 12 | 12 | 121 | 100 k |
+| 81 | 1 | 49 min 20 | 138 M | 4,09 Bn | Ligue Urbaine de Basket | 109 | 140 | 12 | 12 | 121 | 100 k |
+| 82 | 51 | 54 min 30 | 147 M | 4,50 Bn | Ligue Urbaine de Basket | 109 | 140 | 12 | 12 | 121 | 100 k |
+| 83 | 19 | 8 min 30 | 158 M | 4,90 Bn | Ligue Urbaine de Basket | 109 | 140 | 12 | 12 | 121 | 100 k |
+| 84 | 5 | 15 min 30 | 321 M | 5,31 Bn | Ligue Urbaine de Basket | 109 | 140 | 12 | 12 | 121 | 100 k |
+| 85 | 2 | 21 min 19 | 164 M | 5,76 Bn | Ligue Urbaine de Basket | 109 | 140 | 12 | 12 | 121 | 100 k |
+| 86 | 3 | 28 min 40 | 165 M | 6,20 Bn | Ligue Urbaine de Basket | 109 | 140 | 12 | 12 | 121 | 100 k |
+| 87 | 1 | 34 min 50 | 174 M | 6,65 Bn | Ligue Urbaine de Basket | 109 | 140 | 12 | 12 | 121 | 100 k |
+| 88 | 8 | 41 min 50 | 183 M | 7,11 Bn | Ligue Urbaine de Basket | 109 | 140 | 12 | 12 | 121 | 100 k |
+| 89 | 11 | 8 min 00 | 193 M | 7,62 Bn | Ligue Urbaine de Basket | 109 | 140 | 12 | 12 | 121 | 100 k |
+| 90 | 5 | 17 min 10 | 194 M | 8,06 Bn | Ligue Urbaine de Basket | 109 | 140 | 12 | 12 | 121 | 100 k |
+| 91 | 3 | 25 min 20 | 203 M | 8,52 Bn | Ligue Urbaine de Basket | 109 | 140 | 12 | 12 | 121 | 100 k |
+| 92 | 2 | 29 min 30 | 203 M | 9,02 Bn | Ligue Urbaine de Basket | 109 | 140 | 12 | 12 | 121 | 100 k |
+| 93 | 39 | 39 min 00 | 209 M | 9,55 Bn | Ligue Urbaine de Basket | 109 | 140 | 12 | 12 | 121 | 101 k |
+| 94 | 915 | 5 min 50 | 30,0 M | 27,8 Md | Nationale B | 73 | 210 | 16 | 13 | 121 | 108 k |
+| 95 | 373 | 1 min 20 | 34,5 M | 98,2 Md | Ligue Urbaine de Basket | 88 | 210 | 16 | 13 | 121 | 109 k |
+| 96 | 191 | 2 min 30 | 88,8 M | 242 Md | Ligue Urbaine de Basket | 92 | 210 | 16 | 13 | 121 | 109 k |
+| 97 | 142 | 1 min 20 | 122 M | 445 Md | Ligue Urbaine de Basket | 94 | 210 | 16 | 13 | 121 | 110 k |
+| 98 | 176 | 1 min 10 | 138 M | 702 Md | Ligue Urbaine de Basket | 94 | 210 | 16 | 13 | 121 | 110 k |
+| 99 | 308 | 0 min 50 | 243 M | 1,06 Bn | Ligue Urbaine de Basket | 97 | 210 | 16 | 13 | 121 | 111 k |
+| 100 | 77 | 7 min 00 | 257 M | 1,45 Bn | Ligue Urbaine de Basket | 100 | 210 | 16 | 13 | 121 | 111 k |

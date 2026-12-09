@@ -1,19 +1,22 @@
-import { BALANCE, DISTRICTS, districtAt, getBuilding, getDistrict, type BuildingId, type DistrictId } from '../data/buildings';
-import { brandBonus, cityOutput, matchNightBoost, neighborBonus, outputOf, touches, type CityContext, type NeighborBonus } from './adjacency';
+import { DEFAULT_IDENTITY, sanitizeIdentity, type TeamIdentity } from './identity';
+import { BALANCE, DISTRICTS, districtAt, evolutionName, getBuilding, getDistrict, STAR_BUILDINGS, type BuildingId, type DistrictId } from '../data/buildings';
 import {
-  ARENA_HOME_EDGE, BASE_HOME_EDGE, isSession, RECOVERY_EXTRA_SESSIONS, sessionDef, SESSIONS, SPONSOR_HOME_EDGE, SPONSOR_TRAINING_DISCOUNT, SPONSOR_WIN_DOLLARS,
-  SPONSOR_WIN_FANS, VIDEO_TACTIC_BONUS, type BrandId, type Session,
+  brandBonus, cityOutput, giverBonus, matchNightBoost, neighborBonus, nextStarLevel, outputOf, reaches, starsOf, type CityContext, type NeighborBonus,
+} from './adjacency';
+import {
+  ARENA_HOME_EDGE, BALLS_STAR_DISCOUNT, BASE_HOME_EDGE, isSession, RECOVERY_EXTRA_SESSIONS, sessionDef, SESSIONS, SPONSOR_HOME_EDGE, SPONSOR_TRAINING_DISCOUNT,
+  SPONSOR_WIN_DOLLARS, SPONSOR_WIN_FANS, VIDEO_TACTIC_BONUS, type BrandId, type Session,
 } from './facilities';
 import { formatNumber } from '../utils/format';
 import { ACHIEVEMENT_BONUS, ACHIEVEMENTS } from './achievements';
 import { createRandom } from '../utils/random';
 import { CityGrid, type Placement } from './grid';
 import { OBJECTIVES } from './objectives';
-import { age, generatePlayer, overall, POSITIONS, starters, teamRating, TIER_LEVEL, train, TRAININGS_PER_SEASON, type Player } from './players';
+import { age, generatePlayer, overall, POSITIONS, starters, teamRating, TIER_LEVEL, train, TRAININGS_PER_SEASON, type Player, type StatKey } from './players';
 import { emptyUpgrades, trophiesFor, UPGRADES, type UpgradeId, type Upgrades } from './prestige';
 import { bestAvailable, createDraft, myPickNumber, pickFor, runAiPicks, type Draft } from './draft';
 import { gameScore, playerOfGame, type BoxLine, type Lineup } from './match';
-import { AWARD_NAMES, clubStyle, createSeason, LEAGUES, matchupEdge, ME, myRank, nextFixture, playNext, winner, type AwardKind, type Club, type GameRecord, type Season, type Stage } from './season';
+import { AWARD_NAMES, clubStyle, createSeason, LEAGUES, matchupEdge, ME, makeRoomFor, myClubInfo, myRank, nextFixture, playNext, winner, type AwardKind, type Club, type GameRecord, type Season, type Stage } from './season';
 import { bestTactic, DEFAULT_TACTIC, sameTactic, tacticEdge as edgeOf, type Dim, type Style, type Tactic, type TacticEdge } from './tactics';
 import { BUYOUT_RATE, demand, marketShare, MAX_YEARS, payroll, payrollCost, preferredYears, ROOKIE_SHARE, ROOKIE_YEARS, SALARY_CAP, setContract } from './contracts';
 
@@ -50,8 +53,6 @@ export interface GameState {
   /** Marque équipementier de l'équipe (null = aucune) et saison où elle a été choisie. */
   sponsor: BrandId | null;
   sponsorSeason: number;
-  /** Secondes de « soir de match » qui restent (après une victoire à domicile). */
-  matchNight: number;
   season: Season | null;
   /** Draft de fin de saison (gardée après coup pour voir les résultats). */
   draft: Draft | null;
@@ -75,6 +76,40 @@ export interface GameState {
   history: SeasonSummary[];
   /** Records de la franchise sur un match. */
   records: Partial<Record<RecordKey, FranchiseRecord>>;
+  /** Album des évolutions : plus haute étoile atteinte par type de bâtiment, gardé après un déménagement. */
+  album?: Partial<Record<BuildingId, number>>;
+  /** Soir de match : la dernière rencontre est une victoire à domicile (jusqu'au match suivant). */
+  matchNight?: boolean;
+  /** Ballon d'or posé sur la carte (case, secondes avant qu'il disparaisse), et délai avant le prochain. */
+  ball?: { x: number; z: number; ttl: number } | null;
+  ballIn?: number;
+  /** Folie des fans : production × 2 pendant ces secondes (gagnée avec un ballon d'or). */
+  frenzy?: number;
+  /** Identité de la franchise (ville, nom, couleurs, logo) ; null tant que le joueur ne l'a pas créée. */
+  identity: TeamIdentity | null;
+}
+
+/** Bonus d'un ballon d'or ramassé. */
+export type BallReward = { kind: 'dollars'; amount: number } | { kind: 'fans'; amount: number } | { kind: 'frenzy'; seconds: number };
+
+/** Délai entre deux ballons d'or (s) et durée de vie d'un ballon. */
+export const BALL_MIN = 120;
+export const BALL_MAX = 240;
+export const BALL_TTL = 25;
+export const FRENZY_SECONDS = 30;
+
+/** Contexte des effets d'étoiles et de l'album pour le calcul de la production. */
+export function contextOf(state: GameState): CityContext {
+  return { titles: state.stats?.titles ?? 0, matchNight: !!state.matchNight, album: state.album, sponsor: state.sponsor ?? null };
+}
+
+/** Bonus global de l'album : +10 % par colonne complète (tous les bâtiments à ★1, puis ★2…). */
+export function albumBonus(album: Partial<Record<BuildingId, number>> | undefined): number {
+  if (!album) return 0;
+  const ids = STAR_BUILDINGS();
+  let cols = 0;
+  for (let k = 1; k <= 4; k++) if (ids.every((id) => (album[id] ?? 0) >= k)) cols++;
+  return 0.1 * cols;
 }
 
 export type RecordKey = 'pts' | 'reb' | 'ast' | 'tpm' | 'stl' | 'blk' | 'team' | 'margin';
@@ -136,7 +171,8 @@ export type GameEvent =
   | { kind: 'draft'; text: string }
   | { kind: 'objective'; text: string; reward: number }
   | { kind: 'achievement'; id: string; name: string; text: string }
-  | { kind: 'team'; text: string };
+  | { kind: 'team'; text: string }
+  | { kind: 'star'; text: string; placementId: number; buildingId: BuildingId; stars: number; name: string; dollars: number; fans: number; firstTime: boolean };
 
 export type BuildResult = { ok: true; placement: Placement } | { ok: false; reason: 'locked' | 'money' | 'space' };
 
@@ -174,36 +210,49 @@ export interface Rates {
   /** Masse salariale (part des revenus) et ce qu'elle coûte vraiment, taxe de luxe comprise. */
   payroll: number;
   payrollCost: number;
+  /** Places de spectateurs, et billetterie (fans assis × prix, avant multiplicateur). */
+  seats: number;
+  ticketsPerSec: number;
 }
 
 /** Multiplicateur global : marketing (prestige) × radios × hype des victoires. */
 export function multiplierOf(state: GameState): number {
   let radio = 0;
-  for (const p of state.placements) radio += getBuilding(p.buildingId).productionBonus ?? 0;
-  return (1 + 0.25 * state.upgrades.marketing) * (1 + radio) * (1 + state.hype) * (1 + ACHIEVEMENT_BONUS * (state.achievements?.length ?? 0));
+  let monuments = 0;
+  for (const p of state.placements) {
+    const stars = starsOf(p.level);
+    // Radio : son bonus grandit de 25 % par étoile (8 % → 16 % à ★4).
+    radio += (getBuilding(p.buildingId).productionBonus ?? 0) * (1 + 0.25 * stars);
+    if (stars >= 4) monuments++;
+  }
+  return (
+    (1 + 0.25 * state.upgrades.marketing) *
+    (1 + radio) *
+    (1 + state.hype) *
+    (1 + ACHIEVEMENT_BONUS * (state.achievements?.length ?? 0)) *
+    (1 + BALANCE.monumentBonus * monuments + albumBonus(state.album)) *
+    (state.frenzy && state.frenzy > 0 ? 2 : 1)
+  );
 }
 
 /**
  * Production par seconde : bâtiments (avec bonus de voisinage et de quartier)
  * + billetterie (chaque fan rapporte un peu d'argent), le tout × multiplicateur global.
  */
-/** Ce que l'équipe change à la production de la ville : soir de match, équipementier, titres. */
-export function cityContext(state: GameState): CityContext {
-  return { matchNight: (state.matchNight ?? 0) > 0, sponsor: state.sponsor ?? null, titles: state.stats.titles };
-}
-
 export function ratesOf(state: GameState): Rates {
-  const city = cityOutput(state.placements, cityContext(state));
-  const dollarsPerSec = state.fans * BALANCE.dollarsPerFan + city.dollarsPerSec;
+  const city = cityOutput(state.placements, contextOf(state));
+  // Billetterie : seuls les fans qui trouvent une place paient (playgrounds, bars, gymnases, arenas).
+  const tickets = Math.min(state.fans, city.seats) * BALANCE.dollarsPerFan;
+  const dollarsPerSec = tickets + city.dollarsPerSec;
   const multiplier = multiplierOf(state);
   const gross = dollarsPerSec * multiplier;
   // Les salaires ne comptent qu'une fois l'équipe fondée (la légende gardée attend sans être payée).
   const pay = state.season ? payroll(state.roster) : 0;
   const cost = payrollCost(pay);
-  return { dollarsPerSec: gross * (1 - cost), fansPerSec: city.fansPerSec * multiplier, multiplier, grossPerSec: gross, payroll: pay, payrollCost: cost };
+  return { dollarsPerSec: gross * (1 - cost), fansPerSec: city.fansPerSec * multiplier, multiplier, grossPerSec: gross, payroll: pay, payrollCost: cost, seats: city.seats, ticketsPerSec: tickets };
 }
 
-export function newGameState(keep?: Pick<GameState, 'trophies' | 'upgrades' | 'relocations' | 'rng' | 'objective'> & Partial<Pick<GameState, 'history' | 'records' | 'achievements' | 'playTime'>>): GameState {
+export function newGameState(keep?: Pick<GameState, 'trophies' | 'upgrades' | 'relocations' | 'rng' | 'objective'> & Partial<Pick<GameState, 'history' | 'records' | 'achievements' | 'playTime' | 'album' | 'identity'>>): GameState {
   const upgrades = keep?.upgrades ?? emptyUpgrades();
   return {
     dollars: BALANCE.startDollars + 500 * upgrades.capital,
@@ -220,7 +269,6 @@ export function newGameState(keep?: Pick<GameState, 'trophies' | 'upgrades' | 'r
     tactic: { ...DEFAULT_TACTIC },
     sponsor: null,
     sponsorSeason: 0,
-    matchNight: 0,
     season: null,
     draft: null,
     tier: 0,
@@ -237,6 +285,12 @@ export function newGameState(keep?: Pick<GameState, 'trophies' | 'upgrades' | 'r
     stats: { wins: 0, losses: 0, seasons: 0, titles: 0 },
     history: keep?.history ?? [],
     records: keep?.records ?? {},
+    album: keep?.album ?? {},
+    matchNight: false,
+    ball: null,
+    ballIn: BALL_MIN,
+    frenzy: 0,
+    identity: keep?.identity ?? null,
   };
 }
 
@@ -268,7 +322,7 @@ export class Game {
     }
     // Saison d'une ancienne version (sans statistiques ni effectifs adverses) : on la recommence.
     const s = state.season as Season | null;
-    if (s && !Array.isArray(s.games)) state.season = createSeason(this.rnd(), s.number, s.tier, this.rating());
+    if (s && !Array.isArray(s.games)) state.season = createSeason(this.rnd(), s.number, s.tier, this.rating(), this.identity());
     // Partie d'avant les contrats : chaque joueur reçoit un contrat au prix du marché (1 à 3 saisons).
     if (state.season) for (const p of state.roster) if (p.salary === undefined) setContract(p, marketShare(p, state.tier), 1 + (Math.abs(p.id) % 3));
   }
@@ -305,18 +359,32 @@ export class Game {
     if (!this.isUnlocked(id)) return { ok: false, reason: 'locked' };
     const cost = this.nextCost(id);
     if (this.state.dollars < cost) return { ok: false, reason: 'money' };
+    const first = this.owned(id) === 0;
     const placement = this.grid.place(id, x, z, getBuilding(id).size, rotation);
     if (!placement) return { ok: false, reason: 'space' };
     this.state.dollars -= cost;
+    // Plan de Monument : le premier exemplaire d'un type déjà monté à ★4 arrive directement à ★1.
+    if (first && this.hasPlan(id)) placement.level = Math.min(BALANCE.starLevels[0], this.maxLevel());
     this.state.placements.push(placement);
     this.changed();
     this.checkObjectives();
     return { ok: true, placement };
   }
 
-  /** Niveau maximum des bâtiments : il monte avec la ligue de l'équipe (5, 10, 15…) puis avec chaque titre dans la plus haute. */
-  maxLevel(): number {
-    return BALANCE.levelsPerTier * (this.state.tier + 1 + (this.state.topTitles ?? 0));
+  /** Niveau maximum des bâtiments : il monte avec la ligue (10, 25, 50, 75, 100) puis avec chaque titre dans la plus haute. */
+  maxLevel(tier = this.state.tier): number {
+    const t = BALANCE.tierMaxLevel;
+    return t[Math.min(tier, t.length - 1)] + BALANCE.maxLevelPerTitle * (this.state.topTitles ?? 0);
+  }
+
+  /** Le joueur a le plan de Monument de ce bâtiment (★4 atteint dans une ville précédente ou celle-ci). */
+  hasPlan(id: BuildingId): boolean {
+    return (this.state.album?.[id] ?? 0) >= 4;
+  }
+
+  /** Prix d'un niveau à partir de `level` (sans vérifier le plafond). */
+  levelPrice(id: BuildingId, level: number): number {
+    return Math.ceil(getBuilding(id).baseCost * BALANCE.upgradeCostFactor * Math.pow(BALANCE.upgradeGrowth, level - 1));
   }
 
   /** Prix pour passer un bâtiment posé au niveau suivant (null : arbre ou niveau max de la ligue). */
@@ -324,19 +392,71 @@ export class Game {
     const p = this.state.placements.find((x) => x.id === placementId);
     if (!p) return null;
     const def = getBuilding(p.buildingId);
-    if (def.id === 'tree' || (p.level ?? 1) >= this.maxLevel()) return null;
-    return Math.ceil(def.baseCost * BALANCE.upgradeCostFactor * Math.pow(BALANCE.upgradeGrowth, (p.level ?? 1) - 1));
+    if (!def.evolutions || (p.level ?? 1) >= this.maxLevel()) return null;
+    return this.levelPrice(p.buildingId, p.level ?? 1);
+  }
+
+  /** Niveaux achetables d'un coup jusqu'à `target` (plafonné par la ligue), et leur prix total. */
+  levelUpToCost(placementId: number, target: number): { levels: number; cost: number } {
+    const p = this.state.placements.find((x) => x.id === placementId);
+    if (!p || !getBuilding(p.buildingId).evolutions) return { levels: 0, cost: 0 };
+    const to = Math.min(target, this.maxLevel());
+    let cost = 0;
+    for (let l = p.level ?? 1; l < to; l++) cost += this.levelPrice(p.buildingId, l);
+    return { levels: Math.max(0, to - (p.level ?? 1)), cost };
+  }
+
+  /** Cible du bouton « Jusqu'à ★ » : le prochain palier, ou le niveau max s'il vient avant. */
+  nextStarTarget(placementId: number): number | null {
+    const p = this.state.placements.find((x) => x.id === placementId);
+    if (!p) return null;
+    const next = nextStarLevel(p.level ?? 1);
+    return Math.min(next ?? this.maxLevel(), this.maxLevel());
   }
 
   levelUp(placementId: number): boolean {
-    const cost = this.levelUpCost(placementId);
+    return this.levelUpTo(placementId, (this.state.placements.find((x) => x.id === placementId)?.level ?? 1) + 1) > 0;
+  }
+
+  /**
+   * Monte un bâtiment niveau par niveau jusqu'à `target`, tant que l'argent suit.
+   * Chaque nouvelle étoile verse sa prime d'inauguration. Renvoie le nombre de niveaux gagnés.
+   */
+  levelUpTo(placementId: number, target: number): number {
     const p = this.state.placements.find((x) => x.id === placementId);
-    if (cost === null || !p || this.state.dollars < cost) return false;
-    this.state.dollars -= cost;
+    if (!p) return 0;
+    let gained = 0;
+    while ((p.level ?? 1) < target) {
+      const cost = this.levelUpCost(p.id);
+      if (cost === null || this.state.dollars < cost) break;
+      this.state.dollars -= cost;
+      this.raise(p);
+      gained++;
+    }
+    if (gained) {
+      this.changed();
+      this.checkObjectives();
+    }
+    return gained;
+  }
+
+  /** +1 niveau ; à chaque nouvelle étoile : prime, album, annonce. */
+  private raise(p: Placement): void {
+    const before = starsOf(p.level);
     p.level = (p.level ?? 1) + 1;
-    this.changed();
-    this.checkObjectives();
-    return true;
+    const stars = starsOf(p.level);
+    if (stars === before) return;
+    const album = (this.state.album ??= {});
+    const firstTime = (album[p.buildingId] ?? 0) < stars;
+    if (firstTime) album[p.buildingId] = stars;
+    const o = this.outputOf(p);
+    const prime = Math.ceil(o.dollarsPerSec * BALANCE.inaugurationSeconds);
+    const fans = Math.ceil(o.fansPerSec * BALANCE.inaugurationSeconds);
+    this.gain(prime, fans);
+    const name = evolutionName(p.buildingId, stars);
+    const extra = fans ? ` et ${formatNumber(fans)} fans` : '';
+    const text = `${'★'.repeat(stars)} ${getBuilding(p.buildingId).name} devient ${name} ! Prime d'inauguration : ${formatNumber(prime)} $${extra}.`;
+    this.events.push({ kind: 'star', text, placementId: p.id, buildingId: p.buildingId, stars, name, dollars: prime, fans, firstTime });
   }
 
   /** Améliore d'un niveau tous les bâtiments de ce type, du moins cher au plus cher, tant que l'argent suit. */
@@ -351,7 +471,7 @@ export class Game {
     for (const { p, cost } of list) {
       if (this.state.dollars < cost) break;
       this.state.dollars -= cost;
-      p.level = (p.level ?? 1) + 1;
+      this.raise(p);
       count++;
       spent += cost;
     }
@@ -378,7 +498,7 @@ export class Game {
 
   /** Production actuelle d'un bâtiment posé (voisinage, quartier, niveau et multiplicateur global compris). */
   outputOf(p: Placement, level = p.level ?? 1): { dollarsPerSec: number; fansPerSec: number } {
-    const o = outputOf({ ...p, level }, this.state.placements, cityContext(this.state));
+    const o = outputOf({ ...p, level }, this.state.placements, contextOf(this.state));
     const m = multiplierOf(this.state);
     return { dollarsPerSec: o.dollarsPerSec * m, fansPerSec: o.fansPerSec * m };
   }
@@ -406,8 +526,8 @@ export class Game {
 
   /** Bonus propre à la marque d'une boutique posée (Campus, titres, équipementier), et l'effet du soir de match. */
   brandBonusOf(p: Placement): { bonus: number; night: number } {
-    const ctx = cityContext(this.state);
-    return { bonus: brandBonus(p.buildingId, districtAt(p.x, p.z)?.id, ctx), night: matchNightBoost(p.buildingId, ctx) };
+    const ctx = contextOf(this.state);
+    return { bonus: brandBonus(p.buildingId, districtAt(p.x, p.z)?.id, ctx, p.level), night: matchNightBoost(p.buildingId, ctx, p.level) };
   }
 
   /** Bonus de voisinage actuel d'un bâtiment posé. */
@@ -424,11 +544,13 @@ export class Game {
     const sources: Placement[] = [];
     const rules = getBuilding(id).neighbors ?? {};
     for (const p of this.state.placements) {
-      if (!touches(self, p)) continue;
-      if (rules[p.buildingId] && !sources.some((q) => q.buildingId === p.buildingId)) sources.push(p);
+      if (rules[p.buildingId] && reaches(p, self) && !sources.some((q) => q.buildingId === p.buildingId)) sources.push(p);
       const rule = getBuilding(p.buildingId).neighbors?.[id];
-      // Le voisin ne gagne rien s'il a déjà un voisin du même type.
-      if (rule && !this.bonusOf(p).from.includes(id)) boosts.push({ placement: p, bonus: rule });
+      // Un bâtiment neuf n'a pas d'étoile : il ne donne qu'à ceux qu'il touche, et seulement s'ils n'ont pas déjà mieux.
+      if (!rule || !reaches(self, p)) continue;
+      const mine = giverBonus(rule, self);
+      const have = this.state.placements.filter((q) => q.buildingId === id && q !== p && reaches(q, p)).reduce((m, q) => Math.max(m, giverBonus(rule, q)), 0);
+      if (mine > have) boosts.push({ placement: p, bonus: mine - have });
     }
     return {
       self: neighborBonus(self, this.state.placements),
@@ -473,12 +595,10 @@ export class Game {
     this.state.playTime = (this.state.playTime ?? 0) + dt;
     const r = ratesOf(this.state);
     this.gain(r.dollarsPerSec * dt, r.fansPerSec * dt);
-    if (this.state.matchNight > 0) {
-      this.state.matchNight = Math.max(0, this.state.matchNight - dt);
-      if (this.state.matchNight === 0) this.changed();
-    }
     // La hype retombe doucement (-1 % de bonus toutes les 6 s).
     if (this.state.hype > 0) this.state.hype = Math.max(0, this.state.hype - dt / 600);
+    if (this.state.frenzy && this.state.frenzy > 0) this.state.frenzy = Math.max(0, this.state.frenzy - dt);
+    this.tickBall(dt);
     if (!this.teamFounded() && this.state.fans >= TEAM_UNLOCK_FANS) this.foundTeam();
     const d = this.state.draft;
     if (d && !d.done) {
@@ -498,6 +618,47 @@ export class Game {
   }
 
   private achievementClock = 0;
+
+  // ---------- Ballons d'or ----------
+
+  /** Fait apparaître un ballon d'or sur un bâtiment au hasard toutes les 2 à 4 minutes ; il reste 25 s. */
+  private tickBall(dt: number): void {
+    const st = this.state;
+    if (st.ball) {
+      st.ball.ttl -= dt;
+      if (st.ball.ttl <= 0) {
+        st.ball = null;
+        this.changed();
+      }
+      return;
+    }
+    if (st.placements.length < 3) return;
+    st.ballIn = (st.ballIn ?? BALL_MIN) - dt;
+    if (st.ballIn > 0) return;
+    const r = this.rnd();
+    const p = st.placements[Math.floor(r() * st.placements.length)];
+    st.ball = { x: p.x + Math.floor(r() * p.size), z: p.z + Math.floor(r() * p.size), ttl: BALL_TTL };
+    st.ballIn = BALL_MIN + r() * (BALL_MAX - BALL_MIN);
+    this.changed();
+  }
+
+  /** Ramasse le ballon d'or : 2 min de production, des fans, ou la folie des fans (× 2 pendant 30 s). */
+  collectBall(): BallReward | null {
+    const st = this.state;
+    if (!st.ball) return null;
+    st.ball = null;
+    const r = this.rnd()();
+    const rates = ratesOf({ ...st, frenzy: 0 });
+    let reward: BallReward;
+    if (r < 0.45) reward = { kind: 'dollars', amount: Math.ceil(Math.max(50, rates.dollarsPerSec * 120)) };
+    else if (r < 0.75) reward = { kind: 'fans', amount: Math.ceil(Math.max(20, rates.fansPerSec * 180)) };
+    else reward = { kind: 'frenzy', seconds: FRENZY_SECONDS };
+    if (reward.kind === 'dollars') this.gain(reward.amount, 0);
+    else if (reward.kind === 'fans') this.gain(0, reward.amount);
+    else st.frenzy = (st.frenzy ?? 0) + reward.seconds;
+    this.changed();
+    return reward;
+  }
 
   /** Débloque les succès atteints (vérifié une fois par seconde, et après un match). */
   checkAchievements(): void {
@@ -521,12 +682,32 @@ export class Game {
   applyOffline(seconds: number): { seconds: number; dollars: number; fans: number } {
     const cap = (OFFLINE_BASE_HOURS + 4 * this.state.upgrades.night) * 3600;
     const s = Math.max(0, Math.min(seconds, cap));
-    const r = ratesOf({ ...this.state, hype: 0, matchNight: 0 });
+    const r = ratesOf({ ...this.state, hype: 0, matchNight: false });
     const dollars = r.dollarsPerSec * s;
     const fans = r.fansPerSec * s;
     this.gain(dollars, fans);
     this.changed();
     return { seconds: s, dollars, fans };
+  }
+
+  // ---------- Identité ----------
+
+  /** Identité affichée (celle par défaut tant que le joueur n'a pas créé la sienne). */
+  identity(): TeamIdentity {
+    return this.state.identity ?? DEFAULT_IDENTITY;
+  }
+
+  /** Enregistre l'identité choisie dans l'éditeur ; la saison en cours prend le nouveau nom. */
+  setIdentity(raw: TeamIdentity): void {
+    const id = sanitizeIdentity(raw)!;
+    this.state.identity = id;
+    const info = myClubInfo(id);
+    if (this.state.season) {
+      Object.assign(this.state.season.clubs[ME], info);
+      makeRoomFor(this.state.season, id);
+    }
+    if (this.state.draft) Object.assign(this.state.draft.clubs[ME], { name: info.name, nick: info.nick, abbr: info.abbr, color: info.color });
+    this.changed();
   }
 
   // ---------- Équipe ----------
@@ -550,7 +731,7 @@ export class Game {
     this.refreshFreeAgents();
     // Après un déménagement, la numérotation des saisons continue (palmarès commun).
     const last = this.state.history[this.state.history.length - 1];
-    this.state.season = createSeason(this.rnd(), (last?.number ?? 0) + 1, this.state.tier, this.rating());
+    this.state.season = createSeason(this.rnd(), (last?.number ?? 0) + 1, this.state.tier, this.rating(), this.identity());
     this.state.nextMatchIn = MATCH_INTERVAL;
     this.events.push({ kind: 'team', text: `Ton équipe est fondée ! Premier match de ${LEAGUES[0]} dans ${MATCH_INTERVAL} s.` });
     this.changed();
@@ -568,19 +749,33 @@ export class Game {
 
   rating(): number {
     let bonus = 0;
-    for (const p of this.state.placements) bonus += getBuilding(p.buildingId).teamRating ?? 0;
-    return teamRating(this.state.roster, Math.min(bonus, 5), this.state.lineup);
+    let academy = 0;
+    for (const p of this.state.placements) {
+      bonus += getBuilding(p.buildingId).teamRating ?? 0;
+      // Académie (centre d'entraînement ★3) : +1 de plus, au-delà du plafond de 5.
+      if (p.buildingId === 'training' && starsOf(p.level) >= 3) academy++;
+    }
+    return teamRating(this.state.roster, Math.min(bonus, 5) + Math.min(academy, 3), this.state.lineup);
   }
 
   trainCost(p: Player): number {
-    const discount = Math.max(0.4, 1 - 0.15 * this.trainingCenters()) * (this.sponsorOf() === 'balls' ? SPONSOR_TRAINING_DISCOUNT : 1);
+    const discount =
+      Math.max(0.4, 1 - 0.15 * this.trainingCenters()) *
+      (this.sponsorOf() === 'balls' ? SPONSOR_TRAINING_DISCOUNT : 1) *
+      // Méga Panier Percé (★3) : 10 % de moins.
+      (this.hasStar('balls', 3) ? BALLS_STAR_DISCOUNT : 1);
     // Plus cher en montant de ligue : l'argent y rentre aussi plus vite.
     return Math.ceil(15 * Math.pow(1.12, overall(p) - 30) * Math.pow(2, this.state.tier) * discount);
   }
 
-  /** Séances par joueur et par saison : une de plus avec un Centre de récupération. */
+  /** Séances par joueur et par saison : une de plus avec un Centre de récupération, une de plus avec un gymnase ★3. */
   trainingsPerSeason(): number {
-    return TRAININGS_PER_SEASON + (this.has('recovery') ? RECOVERY_EXTRA_SESSIONS : 0);
+    return TRAININGS_PER_SEASON + (this.has('recovery') ? RECOVERY_EXTRA_SESSIONS : 0) + (this.hasStar('gym', 3) ? 1 : 0);
+  }
+
+  /** Au moins un bâtiment de ce type a atteint ces étoiles dans la ville. */
+  hasStar(id: BuildingId, stars: number): boolean {
+    return this.state.placements.some((p) => p.buildingId === id && starsOf(p.level) >= stars);
   }
 
   /** Séances d'entraînement qui restent à ce joueur cette saison. */
@@ -598,6 +793,19 @@ export class Game {
     return SESSIONS.map((x) => ({ id: x.id, open: this.sessionOpen(x.id) }));
   }
 
+  /** Points d'une séance : ceux de la salle, +1 sur sa caractéristique phare quand elle a ★3. */
+  sessionGains(id: Session): Partial<Record<StatKey, number>> {
+    const def = sessionDef(id);
+    const gains = { ...def.gains };
+    if (def.building && def.star && this.hasStar(def.building, 3)) gains[def.star] = (gains[def.star] ?? 0) + 1;
+    return gains;
+  }
+
+  /** Niveau d'une salle pour l'équipe : 0 absente, 1 posée, 2 à ★3. */
+  private care(id: BuildingId): number {
+    return this.hasStar(id, 3) ? 2 : this.has(id) ? 1 : 0;
+  }
+
   train(playerId: number, session: Session = 'generale'): boolean {
     const p = this.state.roster.find((x) => x.id === playerId);
     if (!p || this.trainingsLeft(p) === 0) return false;
@@ -606,7 +814,9 @@ export class Game {
     if (this.state.dollars < cost) return false;
     this.state.dollars -= cost;
     p.trained = (p.trained ?? 0) + 1;
-    train(p, this.rnd(), sessionDef(session).gains);
+    train(p, this.rnd(), this.sessionGains(session));
+    // Playground légendaire (★3) : les moins de 24 ans gagnent +1 de plus.
+    if (p.age < 24 && this.hasStar('playground', 3)) train(p, this.rnd(), {}, 1);
     this.changed();
     return true;
   }
@@ -864,11 +1074,14 @@ export class Game {
 
   /** Récompense d'une victoire : grandit avec le niveau de la ligue. */
   matchReward(won: boolean): { fans: number; dollars: number } {
-    const m = Math.pow(3, this.state.tier);
+    // Dôme (arena ★3) : +20 % de récompense par match.
+    const m = Math.pow(3, this.state.tier) * (this.hasStar('arena', 3) ? 1.2 : 1);
+    // Chaîne de la franchise (radio ★3) : +25 % de fans par match.
+    const f = this.hasStar('radio', 3) ? 1.25 : 1;
     const sponsor = this.sponsorOf();
     const fans = sponsor === 'street' ? SPONSOR_WIN_FANS : 1;
     const dollars = sponsor === 'retro' ? SPONSOR_WIN_DOLLARS : 1;
-    return won ? { fans: 25 * m * fans, dollars: 60 * m * dollars } : { fans: 6 * m, dollars: 10 * m };
+    return won ? { fans: 25 * m * f * fans, dollars: 60 * m * dollars } : { fans: 6 * m * f, dollars: 10 * m };
   }
 
   /** Tes 5 titulaires puis ton banc, avec la note d'équipe (bonus des bâtiments compris). */
@@ -927,15 +1140,17 @@ export class Game {
     const opp = s.clubs[home ? g.away : g.home];
     const reward = this.matchReward(won);
     this.gain(reward.dollars, reward.fans);
-    if (won && home) this.state.matchNight = MATCH_INTERVAL;
     if (won) {
       this.state.stats.wins++;
       this.state.winStreak++;
-      this.state.hype = Math.min(0.5, this.state.hype + 0.05 * Math.min(this.state.winStreak, 4));
+      // Fan zone (bar ★3) : +20 % de hype par victoire.
+      const hype = 0.05 * Math.min(this.state.winStreak, 4) * (this.hasStar('bar', 3) ? 1.2 : 1);
+      this.state.hype = Math.min(0.5, this.state.hype + hype);
     } else {
       this.state.stats.losses++;
       this.state.winStreak = 0;
     }
+    this.state.matchNight = home && won;
     const mine = detail.box[home ? 0 : 1];
     const best = [...mine].sort((a, b) => gameScore(b) - gameScore(a))[0];
     const potm = playerOfGame({ score: [g.hs, g.as], box: detail.box });
@@ -1074,13 +1289,13 @@ export class Game {
       }
     }
     const rnd = this.rnd();
-    const care = { recovery: this.has('recovery'), academy: this.has('academy') };
+    const care = { recovery: this.care('recovery'), academy: this.care('academy') };
     for (const p of this.state.roster) {
       age(p, rnd, care);
       delete p.trained;
     }
     this.refreshFreeAgents();
-    this.state.season = createSeason(this.rnd(), s.number + 1, this.state.tier, this.rating());
+    this.state.season = createSeason(this.rnd(), s.number + 1, this.state.tier, this.rating(), this.identity());
     this.state.nextMatchIn = MATCH_INTERVAL;
     this.changed();
   }
@@ -1097,7 +1312,7 @@ export class Game {
     if (gained < 1) return 0;
     const old = this.state;
     const best = [...old.roster].sort((a, b) => overall(b) - overall(a))[0];
-    this.state = newGameState({ trophies: old.trophies + gained, upgrades: old.upgrades, relocations: old.relocations + 1, rng: old.rng, objective: old.objective, history: old.history, records: old.records, achievements: old.achievements, playTime: old.playTime });
+    this.state = newGameState({ trophies: old.trophies + gained, upgrades: old.upgrades, relocations: old.relocations + 1, rng: old.rng, objective: old.objective, history: old.history, records: old.records, achievements: old.achievements, playTime: old.playTime, album: old.album, identity: old.identity });
     this.state.nextPlayerId = old.nextPlayerId;
     if (old.upgrades.legacy > 0 && best) {
       // La légende signe un nouveau contrat dans sa nouvelle ville (au moment où l'équipe est fondée).

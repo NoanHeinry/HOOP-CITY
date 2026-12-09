@@ -1,6 +1,7 @@
 import type { Game } from '../core/game';
 import type { Placement } from '../core/grid';
-import { BALANCE, districtAt, getBuilding, type BuildingId } from '../data/buildings';
+import { BALANCE, districtAt, evolutionName, getBuilding, type BuildingId } from '../data/buildings';
+import { nextStarLevel, starsOf } from '../core/adjacency';
 import { LEAGUES } from '../core/season';
 import { formatNumber } from '../utils/format';
 import { buildingIcon, ICON } from './icons';
@@ -8,7 +9,8 @@ import { buildingIcon, ICON } from './icons';
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 export interface BuildingCardCallbacks {
-  onLevel: (placementId: number) => void;
+  /** Monte le bâtiment jusqu'au niveau `target` (autant que l'argent le permet). */
+  onLevel: (placementId: number, target: number) => void;
   onLevelAll: (id: BuildingId) => void;
   onClose: () => void;
 }
@@ -34,7 +36,7 @@ export class BuildingCard {
     this.el.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
       if (!b || b.disabled || !this.placement) return;
-      if (b.dataset.a === 'one') this.cb.onLevel(this.placement.id);
+      if (b.dataset.a === 'lvl') this.cb.onLevel(this.placement.id, Number(b.dataset.to));
       if (b.dataset.a === 'all') this.cb.onLevelAll(this.placement.buildingId);
       if (b.dataset.a === 'close') this.cb.onClose();
     });
@@ -82,13 +84,22 @@ export class BuildingCard {
     const def = getBuilding(p.buildingId);
     const level = p.level ?? 1;
     const max = game.maxLevel();
+    const stars = starsOf(level);
     const url = this.thumbs.get(def.id);
     const pic = url ? `<img src="${url}" width="64" height="64" alt="" draggable="false">` : buildingIcon(def.id, 32);
+    const starRow = def.evolutions ? `<span class="stars">${[1, 2, 3, 4].map((k) => `<i class="${k <= stars ? 'on' : ''}">★</i>`).join('')}</span>` : '';
     const head = `<button class="x" data-a="close" aria-label="Fermer">×</button>
-      <div class="bh"><i class="thumb">${pic}</i><div><small>${def.id === 'tree' ? 'Décoration' : `Niveau ${level} <span>/ ${max}</span>`}</small><b>${esc(def.name)}</b></div></div>`;
+      <div class="bh"><i class="thumb${stars >= 4 ? ' gold' : ''}">${pic}</i><div><small>${def.id === 'tree' ? 'Décoration' : `${starRow} Niveau ${level}${max < 1000 ? ` <span>/ ${max}</span>` : ''}`}</small><b>${esc(evolutionName(def.id, stars))}</b>${stars ? `<em class="was">${esc(def.name)}</em>` : ''}</div></div>`;
     if (def.id === 'tree') {
-      return `${head}<p class="bd">Un peu de verdure : +10 % de fans aux playgrounds qui le touchent.</p>`;
+      return `${head}<p class="bd">Un peu de verdure : les playgrounds et les centres d'entraînement qui le touchent produisent plus.</p>`;
     }
+
+    // Jauge vers la prochaine étoile.
+    const prevStar = stars ? BALANCE.starLevels[stars - 1] : 1;
+    const nextStar = nextStarLevel(level);
+    const gauge = nextStar
+      ? `<div class="stargauge"><div class="lvbar" style="--v:${Math.min(100, ((level - prevStar) / (nextStar - prevStar)) * 100)}%"><i></i></div><small>${'★'.repeat(stars + 1)} <b>${esc(evolutionName(def.id, stars + 1))}</b> au niveau ${nextStar}${nextStar > max ? ` · ${ICON.lock(11)} ${LEAGUES[Math.min(game.state.tier + 1, LEAGUES.length - 1)]}` : ''}</small></div>`
+      : `<div class="stargauge"><small class="mon">Monument : +${Math.round(BALANCE.monumentBonus * 100)} % à toute la ville</small></div>`;
 
     const now = game.outputOf(p);
     const next = cost !== null ? game.outputOf(p, level + 1) : null;
@@ -97,32 +108,46 @@ export class BuildingCard {
     const prod: string[] = [];
     if (def.dollarsPerSec) prod.push(line(ICON.coins(14), '$/s', now.dollarsPerSec, next?.dollarsPerSec));
     if (def.fansPerSec) prod.push(line(ICON.fans(14), 'fans/s', now.fansPerSec, next?.fansPerSec));
-    if (def.productionBonus) prod.push(`<li>${ICON.sparkles(14)}<b>+${Math.round(def.productionBonus * 100)} %</b><small>de toute la production</small></li>`);
+    if (def.seats) prod.push(`<li>${ICON.fans(14)}<b>${formatNumber(def.seats * Math.pow(2, stars) * level)}</b><small>places (billetterie)</small></li>`);
+    if (def.productionBonus) prod.push(`<li>${ICON.sparkles(14)}<b>+${Math.round(def.productionBonus * (1 + 0.25 * stars) * 100)} %</b><small>de toute la production</small></li>`);
     if (def.teamRating) prod.push(`<li>${ICON.trophy(14)}<b>+${def.teamRating}</b><small>à la note d'équipe</small></li>`);
 
+    // Voisinage : qui l'aide, qui le gêne, ensemble complet.
     const bonus = game.bonusOf(p);
     const d = districtAt(p.x, p.z);
-    const notes: string[] = [];
-    if (bonus.bonus > 0) notes.push(`voisins +${Math.round(bonus.bonus * 100)} %`);
-    if (d?.dollarsBonus && def.dollarsPerSec) notes.push(`${d.name} +${Math.round(d.dollarsBonus * 100)} %`);
-    if (d?.fansBonus && def.fansPerSec) notes.push(`${d.name} +${Math.round(d.fansBonus * 100)} %`);
+    const chips: string[] = [];
+    for (const id of bonus.from) chips.push(`<span class="nb ok">${esc(getBuilding(id).name)}</span>`);
+    for (const id of bonus.nuisances) chips.push(`<span class="nb bad">${esc(getBuilding(id).name)}</span>`);
+    const wanted = Object.entries(def.neighbors ?? {}).filter(([, v]) => (v ?? 0) > 0).map(([k]) => k as BuildingId);
+    const missing = wanted.filter((id) => !bonus.from.includes(id));
+    // Marques : Campus, titres, équipementier ; soir de match.
     const brand = game.brandBonusOf(p);
-    if (brand.bonus > 0) notes.push(`${p.buildingId === game.state.sponsor ? 'équipementier, ' : ''}marque +${Math.round(brand.bonus * 100)} %`);
-    if (brand.night > 1) notes.push(`soir de match ×${String(brand.night).replace('.', ',')}`);
-    // Palier de doublement : niveau 10, 20…
-    const step = BALANCE.doubleEvery;
-    const nextDouble = Math.ceil((level + 1) / step) * step;
-    const levelBar = `<div class="lvbar" style="--v:${Math.min(100, (level / max) * 100)}%"><i></i>${Array.from({ length: Math.floor(max / step) }, (_, i) => `<s style="--at:${(((i + 1) * step) / max) * 100}%"></s>`).join('')}</div>`;
+    const extra =
+      (brand.bonus > 0 ? ` · ${p.buildingId === game.sponsorOf() ? 'équipementier, ' : ''}marque +${Math.round(brand.bonus * 100)} %` : '') +
+      (brand.night > 1 ? ` · soir de match ×${String(brand.night).replace('.', ',')}` : '');
+    const near = `<div class="bnear"><p><b class="${bonus.bonus > 0 ? 'up' : bonus.bonus < 0 ? 'down' : ''}">${bonus.bonus >= 0 ? '+' : ''}${Math.round(bonus.bonus * 100)} %</b> voisinage${bonus.combo ? ` <span class="combo">Ensemble complet</span>` : ''}${d?.dollarsBonus && def.dollarsPerSec ? ` · ${esc(d.name)} +${Math.round(d.dollarsBonus * 100)} %` : ''}${d?.fansBonus && def.fansPerSec ? ` · ${esc(d.name)} +${Math.round(d.fansBonus * 100)} %` : ''}${extra}</p>${chips.length ? `<p>${chips.join('')}</p>` : ''}${
+      missing.length && wanted.length > 1 ? `<p class="hint">Pour l'ensemble complet (+${Math.round(BALANCE.comboBonus * 100)} %), il manque : ${missing.map((id) => esc(getBuilding(id).name)).join(', ')}</p>` : ''
+    }</div>`;
+    const perk = def.starPerk ? `<p class="perk ${stars >= 3 ? 'on' : ''}">★★★ ${esc(def.starPerk)}</p>` : '';
 
     let actions: string;
     if (cost === null) {
       const nextLeague = game.state.tier < LEAGUES.length - 1 ? LEAGUES[game.state.tier + 1] : null;
-      actions = `<p class="bmax">${ICON.lock(14)} Niveau max en ${LEAGUES[game.state.tier]}. ${nextLeague ? `Gagne le titre pour monter en ${nextLeague} : niveau ${max + BALANCE.levelsPerTier} débloqué.` : `Chaque titre débloque ${BALANCE.levelsPerTier} niveaux de plus.`}</p>`;
+      actions = `<p class="bmax">${ICON.lock(14)} Niveau max en ${LEAGUES[game.state.tier]}. ${nextLeague ? `Gagne le titre pour monter en ${nextLeague} et débloquer ${'★'.repeat(Math.min(4, stars + 1))}.` : ''}</p>`;
     } else {
       const money = game.state.dollars;
+      const ten = Math.min(level + 10, max);
+      const tenCost = game.levelUpToCost(p.id, ten).cost;
+      const starTo = game.nextStarTarget(p.id);
+      const star = nextStar && starTo && starTo > level + 1 && starTo !== ten ? game.levelUpToCost(p.id, starTo) : null;
+      const starLabel = starTo && nextStar === starTo ? `Jusqu'à ${'★'.repeat(stars + 1)}` : `Niveau ${starTo}`;
       actions = `<div class="bact">
-        <button class="cta small" data-a="one" ${money < cost ? 'disabled' : ''}>Niveau ${level + 1} · ${formatNumber(cost)} $</button>
-        ${all.count > 1 ? `<button class="pill" data-a="all" ${money < Math.min(cost, all.cost) ? 'disabled' : ''} title="Améliore d'un niveau tous les bâtiments de ce type, tant que l'argent suit">Tous (${all.count}) · ${formatNumber(all.cost)} $</button>` : ''}
+        <button class="cta small" data-a="lvl" data-to="${level + 1}" ${money < cost ? 'disabled' : ''}>+1 · ${formatNumber(cost)} $</button>
+        ${ten > level + 1 ? `<button class="pill" data-a="lvl" data-to="${ten}" ${money < cost ? 'disabled' : ''} title="Achète jusqu'à 10 niveaux, tant que l'argent suit">+${ten - level} · ${formatNumber(tenCost)} $</button>` : ''}
+      </div>
+      <div class="bact">
+        ${star ? `<button class="pill star" data-a="lvl" data-to="${starTo}" ${money < cost ? 'disabled' : ''} title="Achète niveau par niveau jusqu'au palier, tant que l'argent suit">${starLabel} · ${formatNumber(star.cost)} $</button>` : ''}
+        ${all.count > 1 ? `<button class="pill" data-a="all" ${money < Math.min(cost, all.cost) ? 'disabled' : ''} title="Améliore d'un niveau tous les bâtiments de ce type, tant que l'argent suit">Tous +1 (${all.count}) · ${formatNumber(all.cost)} $</button>` : ''}
       </div>`;
     }
     const fx = def.team
@@ -131,10 +156,11 @@ export class BuildingCard {
         ? `<p class="bfx brand"><b>Marque</b>${esc(def.perk)}</p>`
         : '';
     return `${head}
-      ${levelBar}
+      ${gauge}
       <ul class="bprod">${prod.join('')}</ul>
       ${fx}
-      <p class="bd">${notes.length ? `Bonus : ${notes.join(' · ')}. ` : ''}${nextDouble <= max ? `Production ×2 au niveau ${nextDouble}.` : ''}</p>
+      ${near}
+      ${perk}
       ${actions}`;
   }
 

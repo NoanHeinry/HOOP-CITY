@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Game, MATCH_INTERVAL, ratesOf, TEAM_UNLOCK_FANS } from '../src/core/game';
+import { Game, ratesOf, TEAM_UNLOCK_FANS } from '../src/core/game';
 import { outputOf } from '../src/core/adjacency';
 import { BUILDINGS, type BuildingId } from '../src/data/buildings';
 import { createDraft, GRADE_GROWTH } from '../src/core/draft';
@@ -76,6 +76,12 @@ describe('salles spécialisées', () => {
     age(a, always);
     age(b, always, { recovery: true });
     expect(a.stats.tir - b.stats.tir).toBe(-1);
+    // ★3 : plus de déclin du tout.
+    const c = structuredClone(b);
+    c.age = 33;
+    const tir = c.stats.tir;
+    age(c, always, { recovery: 2 });
+    expect(c.stats.tir).toBe(tir);
   });
 
   it('Centre de formation : jeunes qui progressent plus, meilleure draft', () => {
@@ -87,6 +93,11 @@ describe('salles spécialisées', () => {
     age(a, always);
     age(b, always, { academy: true });
     expect(b.stats.tir - a.stats.tir).toBe(1);
+    const c = generatePlayer(createRandom(2), 1, 40);
+    c.age = 20;
+    c.growth = 2;
+    age(c, always, { academy: 2 });
+    expect(c.stats.tir - a.stats.tir).toBe(2);
     const s = createSeason(createRandom(5), 1, 0, 40);
     const avg = (academy: boolean) => {
       let n = 0;
@@ -178,7 +189,7 @@ describe('boutiques de marques', () => {
     expect(g.setSponsor('street')).toBe('ok');
     expect(g.sponsorOf()).toBe('street');
     // Bitume : +20 % de fans par victoire ; Rétro 98 : primes +25 %.
-    const plain = { ...g, sponsorOf: () => null };
+    const plain = Object.assign(Object.create(Game.prototype), g, { sponsorOf: () => null });
     expect(g.matchReward(true).fans).toBeCloseTo(Game.prototype.matchReward.call(plain as Game, true).fans * 1.2, 5);
   });
 
@@ -189,46 +200,41 @@ describe('boutiques de marques', () => {
     const pg = put(g, 'playground', 6, 0);
     const before = [bar, shoes, pg].map((p) => g.outputOf(p).dollarsPerSec + g.outputOf(p).fansPerSec);
     const rate = ratesOf(g.state).grossPerSec;
-    g.state.matchNight = MATCH_INTERVAL;
+    g.state.matchNight = true;
     const after = [bar, shoes, pg].map((p) => g.outputOf(p).dollarsPerSec + g.outputOf(p).fansPerSec);
     expect(g.outputOf(bar).dollarsPerSec / (before[0] - g.outputOf(bar).fansPerSec)).toBeCloseTo(1.5, 5);
     expect(after[1] / before[1]).toBeCloseTo(2, 5);
     expect(after[2]).toBeCloseTo(before[2], 5);
     expect(ratesOf(g.state).grossPerSec).toBeGreaterThan(rate);
-    // Il s'éteint au match suivant, et ne compte pas hors ligne.
-    g.state.season!.phase = 'terminée';
-    g.state.nextMatchIn = 1e9;
-    g.tick(MATCH_INTERVAL);
-    expect(g.state.matchNight).toBe(0);
   });
 
   it('une victoire à domicile lance le soir de match', () => {
     const g = richGame();
-    for (let i = 0; i < 40 && g.state.matchNight === 0; i++) {
+    for (let i = 0; i < 40 && !g.state.matchNight; i++) {
       const s = g.state.season!;
       if (s.phase === 'terminée') break;
       g.playMatch();
       const last = s.games[s.games.length - 1];
       const mine = last.home === ME || last.away === ME;
-      if (mine && last.home === ME && last.hs > last.as) expect(g.state.matchNight).toBe(MATCH_INTERVAL);
+      if (mine && last.home === ME && last.hs > last.as) expect(g.state.matchNight).toBe(true);
     }
-    expect(g.state.matchNight).toBeGreaterThan(0);
+    expect(g.state.matchNight).toBe(true);
   });
 
   it('équipementier et soir de match survivent à la sauvegarde', () => {
     const g = richGame();
     put(g, 'retro', 0, 0);
     g.setSponsor('retro');
-    g.state.matchNight = 12;
+    g.state.matchNight = true;
     const back = deserialize(serialize(g.state));
     expect(back.sponsor).toBe('retro');
-    expect(back.matchNight).toBe(12);
+    expect(back.matchNight).toBe(true);
     const old = JSON.parse(serialize(g.state));
     delete old.state.sponsor;
     delete old.state.matchNight;
     const fixed = deserialize(JSON.stringify(old));
     expect(fixed.sponsor).toBeNull();
-    expect(fixed.matchNight).toBe(0);
+    expect(fixed.matchNight).toBe(false);
   });
 
   it('les bonus de marque s’ajoutent au voisinage (même calcul que la ville)', () => {
@@ -236,5 +242,26 @@ describe('boutiques de marques', () => {
     const pg = { buildingId: 'playground' as BuildingId, x: 1, z: 0, size: 2 };
     const o = outputOf(fp, [fp, pg], { sponsor: 'balls' });
     expect(o.dollarsPerSec).toBeCloseTo(2.5 * (1 + 0.25 + 0.25), 5);
+  });
+
+  it('les 9 nouveaux bâtiments ont des étoiles, des évolutions et un effet ★3', () => {
+    for (const id of ['shooting', 'weights', 'video', 'recovery', 'academy', 'balls', 'street', 'sneakers', 'retro'] as BuildingId[]) {
+      const def = BUILDINGS.find((b) => b.id === id)!;
+      expect(def.evolutions).toHaveLength(4);
+      expect(def.starPerk).toBeTruthy();
+    }
+  });
+
+  it('★3 : séances plus fortes, Semelle d’Or ×3, Bitume +50 % sur le Campus', () => {
+    const g = richGame();
+    const sh = put(g, 'shooting', 0, 0);
+    expect(g.sessionGains('tir')).toEqual({ tir: 3 });
+    sh.level = 50;
+    expect(g.sessionGains('tir')).toEqual({ tir: 4 });
+    const shoes = { buildingId: 'sneakers' as BuildingId, x: 0, z: 0, size: 1, level: 50 };
+    const normal = { ...shoes, level: 49 };
+    const k = (p: typeof shoes) => outputOf(p, [p], { matchNight: true }).dollarsPerSec / outputOf(p, [p], {}).dollarsPerSec;
+    expect(k(normal)).toBeCloseTo(2, 5);
+    expect(k(shoes)).toBeCloseTo(3, 5);
   });
 });

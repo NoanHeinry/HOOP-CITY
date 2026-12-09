@@ -1,6 +1,7 @@
 import { newGameState, type GameState } from '../core/game';
 import { isTactic } from '../core/tactics';
 import { isBrand } from '../core/facilities';
+import { sanitizeIdentity } from '../core/identity';
 
 export const SAVE_VERSION = 4;
 const KEY = 'hoop-city-save';
@@ -56,12 +57,13 @@ export function deserialize(text: string): GameState {
     tactic: isTactic(s.tactic) ? s.tactic : { ...base.tactic },
     sponsor: isBrand(s.sponsor) ? s.sponsor : null,
     sponsorSeason: num(s.sponsorSeason, 0),
-    matchNight: Math.max(0, num(s.matchNight, 0)),
+    matchNight: s.matchNight === true,
     upgrades: { ...base.upgrades, ...s.upgrades },
     stats: { ...base.stats, ...s.stats },
     history: Array.isArray(s.history) ? s.history : [],
     records: s.records && typeof s.records === 'object' ? s.records : {},
     playTime: num(s.playTime, 0),
+    identity: sanitizeIdentity(s.identity),
     achievements: Array.isArray(s.achievements) ? s.achievements.filter((x: unknown) => typeof x === 'string') : [],
   };
 }

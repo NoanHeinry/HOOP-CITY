@@ -286,7 +286,7 @@ export function cityRow(g: Game): string {
   const sponsorText = sponsor
     ? `<b>${esc(getBuilding(sponsor).name)}</b> équipe tes joueurs : tes ${g.owned(sponsor) > 1 ? `${g.owned(sponsor)} boutiques` : 'boutique'} <b>+25 %</b> et <b>${esc(SPONSOR_PERK[sponsor])}</b>.${g.canChangeSponsor() ? '' : ' Prochain changement : saison suivante.'}`
     : 'Choisis une marque dont tu as une boutique : ses boutiques gagnent <b>+25 %</b> et ton équipe un avantage. Un changement par saison.';
-  const night = g.state.matchNight > 0 ? `<b class="night-on">Soir de match en cours : ${Math.ceil(g.state.matchNight)} s</b>` : '';
+  const night = g.state.matchNight ? `<b class="night-on">Soir de match jusqu'au prochain match (${Math.ceil(g.state.nextMatchIn)} s)</b>` : '';
   return `<div class="tac-row city-row">
       <div class="row-label"><span>Ville</span><small>Ce que tes bâtiments apportent à l'équipe</small></div>
       <div class="tac-box city-box">

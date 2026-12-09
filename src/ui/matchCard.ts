@@ -1,4 +1,5 @@
 import type { MatchReport } from '../core/game';
+import { currentIdentity } from '../core/identity';
 import { TEAM_ABBR } from '../core/season';
 import { formatNumber } from '../utils/format';
 import { avatar } from './avatar';
@@ -46,7 +47,7 @@ export class MatchCard {
     this.el.innerHTML = `
       <div class="mcd-head"><span class="mcd-res ${r.won ? 'win' : 'loss'}">${r.won ? 'Victoire' : 'Défaite'}</span><small>${stage} · ${r.home ? 'à domicile' : 'à l’extérieur'}${r.game.ot ? ' · prol.' : ''}</small><button class="mcd-x" aria-label="Fermer">×</button></div>
       <div class="mcd-score">${badge({ abbr: TEAM_ABBR, color: '' }, true, 30)}<b class="${r.won ? 'w' : ''}">${us}</b><span>–</span><b class="${r.won ? '' : 'w'}">${them}</b>${badge(r.opp, false, 30)}<small>${esc(r.opp.nick)}</small></div>
-      <div class="mcd-potm"><span class="mcd-face">${avatar({ id: star.id, name: star.name }, true)}</span><div><small>${r.won ? 'Joueur du match' : 'Meilleur des Hoopers'}</small><b>${esc(star.name)}</b><span>${star.pts} pts · ${star.reb} reb · ${star.ast} pd</span></div></div>
+      <div class="mcd-potm"><span class="mcd-face">${avatar({ id: star.id, name: star.name }, true)}</span><div><small>${r.won ? 'Joueur du match' : `Meilleur des ${esc(currentIdentity().nick)}`}</small><b>${esc(star.name)}</b><span>${star.pts} pts · ${star.reb} reb · ${star.ast} pd</span></div></div>
       <div class="mcd-foot"><span>+${formatNumber(fans)} fans</span><button class="cta small" data-open="1">Voir le match</button></div>`;
     this.el.hidden = false;
     requestAnimationFrame(() => this.el.classList.add('show'));

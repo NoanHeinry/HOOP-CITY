@@ -28,7 +28,7 @@ it(`simule ${HOURS} h de jeu`, () => {
     '',
     `Achats : ${r.waits.length}, attente médiane entre deux achats : ${Math.round(median)} s.`,
     '',
-    `Réglages : prix × ${BALANCE.costGrowth} par exemplaire, amélioration = prix de base × ${BALANCE.upgradeCostFactor} × ${BALANCE.upgradeGrowth}^(niveau − 1), production × 2 tous les ${BALANCE.doubleEvery} niveaux, ${BALANCE.levelsPerTier} niveaux par ligue, ${formatNumber(BALANCE.prestigeFans)} fans pour le 1er trophée, ${BALANCE.dollarsPerFan} $/s par fan.`,
+    `Réglages : prix × ${BALANCE.costGrowth} par exemplaire, amélioration = prix de base × ${BALANCE.upgradeCostFactor} × ${BALANCE.upgradeGrowth}^(niveau − 1), étoiles aux niveaux ${BALANCE.starLevels.join(', ')} (production × 2 chacune), niveau max par ligue ${BALANCE.tierMaxLevel.join(' / ')}, ${formatNumber(BALANCE.prestigeFans)} fans pour le 1er trophée, ${BALANCE.dollarsPerFan} $/s par fan assis (${BALANCE.baseSeats} places de base).`,
     '',
     'Le joueur automatique joue sans pause et sans hésiter : un humain mettra plutôt 1,5 à 2 fois plus de temps pour chaque étape.',
     '',

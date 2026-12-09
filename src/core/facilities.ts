@@ -19,13 +19,15 @@ export interface SessionDef {
   gains: Partial<Record<StatKey, number>>;
   /** Salle qui débloque la séance (aucune pour la générale). */
   building: BuildingId | null;
+  /** Caractéristique qui gagne +1 de plus quand la salle a ★3. */
+  star?: StatKey;
 }
 
 export const SESSIONS: SessionDef[] = [
   { id: 'generale', name: 'Générale', text: '+1 au point faible, +1 au hasard', gains: {}, building: null },
-  { id: 'tir', name: 'Tir', text: '+3 Tir', gains: { tir: 3 }, building: 'shooting' },
-  { id: 'physique', name: 'Physique', text: '+2 Physique, +1 Rebond', gains: { physique: 2, rebond: 1 }, building: 'weights' },
-  { id: 'lecture', name: 'Lecture du jeu', text: '+1 Passe, +2 Défense', gains: { passe: 1, defense: 2 }, building: 'video' },
+  { id: 'tir', name: 'Tir', text: '+3 Tir', gains: { tir: 3 }, building: 'shooting', star: 'tir' },
+  { id: 'physique', name: 'Physique', text: '+2 Physique, +1 Rebond', gains: { physique: 2, rebond: 1 }, building: 'weights', star: 'physique' },
+  { id: 'lecture', name: 'Lecture du jeu', text: '+1 Passe, +2 Défense', gains: { passe: 1, defense: 2 }, building: 'video', star: 'defense' },
 ];
 
 export const isSession = (v: unknown): v is Session => SESSIONS.some((s) => s.id === v);
@@ -64,11 +66,17 @@ export const SPONSOR_TRAINING_DISCOUNT = 0.8;
 export const SPONSOR_WIN_FANS = 1.2;
 export const SPONSOR_WIN_DOLLARS = 1.25;
 export const SPONSOR_HOME_EDGE = 1;
+/** Panier Percé ★3 : entraînement 10 % moins cher. */
+export const BALLS_STAR_DISCOUNT = 0.9;
 
 /** Bitume sur le Campus, Rétro 98 par titre gagné dans la ville (plafonné). */
 export const STREET_CAMPUS_BONUS = 0.25;
 export const RETRO_PER_TITLE = 0.05;
 export const RETRO_MAX = 0.5;
+/** ★3 : Bitume +50 % sur le Campus, Rétro 98 +10 % par titre (plafond +100 %). */
+export const STREET_CAMPUS_STAR = 0.5;
+export const RETRO_PER_TITLE_STAR = 0.1;
+export const RETRO_MAX_STAR = 1;
 
 // ---------- Soir de match ----------
 
@@ -76,3 +84,5 @@ export const RETRO_MAX = 0.5;
 export const MATCH_NIGHT_BOOST = 1.5;
 /** Semelle d'Or : les soirs de victoire, les fans s'arrachent les baskets. */
 export const MATCH_NIGHT_SNEAKERS = 2;
+/** Semelle d'Or ★3 : ×3. */
+export const MATCH_NIGHT_SNEAKERS_STAR = 3;

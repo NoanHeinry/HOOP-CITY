@@ -6,7 +6,8 @@ import { createBoat, createCar, fanGeometry, TILE } from './models';
 /** Nombre de supporters autour de chaque type de bâtiment sportif. */
 const CROWD: Partial<Record<BuildingId, number>> = { playground: 6, gym: 8, arena: 18, bar: 3, training: 4, shooting: 4, academy: 5, recovery: 3, sneakers: 2, street: 2 };
 const MAX_FANS = 400;
-const FAN_COLORS = [0x141a21, 0x2ee66f, 0xf2eee6, 0x21d2c9, 0xd9662b, 0x24324a];
+/** Les supporters portent surtout les couleurs de la franchise (voir setTeamColors). */
+let FAN_COLORS = [0x141a21, 0x2ee66f, 0xf2eee6, 0x141a21, 0x2ee66f, 0x24324a];
 
 interface Mover {
   object: THREE.Object3D;
@@ -43,6 +44,16 @@ export class CityLife {
     this.fans.frustumCulled = false;
     this.root.add(this.fans);
     scene.add(this.root);
+  }
+
+  /** Habille la foule aux couleurs de la franchise. */
+  setTeamColors(primary: string, secondary: string): void {
+    const a = new THREE.Color(primary).getHex();
+    const b = new THREE.Color(secondary).getHex();
+    FAN_COLORS = [a, b, 0xf2eee6, a, b, a, 0x24324a];
+    const color = new THREE.Color();
+    this.fanData.forEach((_, i) => this.fans.setColorAt(i, color.setHex(FAN_COLORS[i % FAN_COLORS.length])));
+    if (this.fans.instanceColor) this.fans.instanceColor.needsUpdate = true;
   }
 
   /** Recalcule la foule d'après les bâtiments posés. */

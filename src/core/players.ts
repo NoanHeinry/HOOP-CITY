@@ -123,12 +123,12 @@ export function teamRating(roster: Player[], bonus = 0, lineup: number[] = []): 
   return Math.round(avg + balanced + bonus);
 }
 
-/** Entraînement : +1 à deux caractéristiques, en priorité la plus faible. */
 /**
- * Une séance d'entraînement. Sans salle spécialisée (séance générale) : +1 au point faible et +1 au hasard.
- * Une séance ciblée donne ses points fixes (`gains`), par exemple +2 Tir à la Salle de shoot.
+ * Une séance d'entraînement. Sans salle spécialisée (séance générale) : +1 au point faible et +1 au hasard
+ * (`points` = 1 : seulement le point faible). Une séance ciblée donne ses points fixes (`gains`),
+ * par exemple +3 Tir à la Salle de shoot.
  */
-export function train(p: Player, rnd: () => number, gains: Partial<Record<StatKey, number>> = {}): void {
+export function train(p: Player, rnd: () => number, gains: Partial<Record<StatKey, number>> = {}, points = 2): void {
   const focused = Object.entries(gains) as [StatKey, number][];
   if (focused.length) {
     for (const [k, v] of focused) p.stats[k] = clamp(p.stats[k] + v);
@@ -136,17 +136,20 @@ export function train(p: Player, rnd: () => number, gains: Partial<Record<StatKe
   }
   const weakest = STAT_KEYS.reduce((a, b) => (p.stats[a] <= p.stats[b] ? a : b));
   p.stats[weakest] = clamp(p.stats[weakest] + 1);
+  if (points < 2) return;
   const other = pick(rnd, STAT_KEYS);
   p.stats[other] = clamp(p.stats[other] + 1);
 }
 
 /**
  * Vieillissement en fin de saison : les jeunes progressent, les plus de 31 ans déclinent.
- * Centre de récupération : les vétérans déclinent deux fois moins. Centre de formation : +1 de progression avant 24 ans.
+ * Centre de récupération (1) : les vétérans déclinent deux fois moins ; à ★3 (2), plus du tout.
+ * Centre de formation (1) : +1 de progression avant 24 ans ; à ★3 (2), +2.
  */
-export function age(p: Player, rnd: () => number, care: { recovery?: boolean; academy?: boolean } = {}): void {
+export function age(p: Player, rnd: () => number, care: { recovery?: boolean | number; academy?: boolean | number } = {}): void {
   p.age += 1;
-  const delta = p.age <= 24 ? (p.growth ?? 2) + (care.academy ? 1 : 0) : p.age <= 30 ? 0 : care.recovery ? -1 : -2;
+  const recovery = Number(care.recovery ?? 0);
+  const delta = p.age <= 24 ? (p.growth ?? 2) + Number(care.academy ?? 0) : p.age <= 30 ? 0 : recovery >= 2 ? 0 : recovery ? -1 : -2;
   if (delta === 0) return;
   for (const k of STAT_KEYS) if (rnd() < 0.6) p.stats[k] = clamp(p.stats[k] + delta);
 }

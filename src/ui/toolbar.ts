@@ -324,8 +324,9 @@ export class Toolbar {
     set('#fanRate', `+${formatNumber(r.fansPerSec)}/s`);
     this.q('#hype').hidden = st.hype < 0.005;
     set('#hype b', `+${Math.round(st.hype * 100)} %`);
-    this.q('#night').hidden = !(st.matchNight > 0);
-    if (st.matchNight > 0) set('#night small', `boutiques ×1,5 · ${Math.ceil(st.matchNight)} s`);
+    this.q('#night').hidden = !st.matchNight;
+    // Le soir de match dure jusqu'au match suivant.
+    if (st.matchNight) set('#night small', `boutiques ×1,5 · ${Math.ceil(st.nextMatchIn)} s`);
     const s = st.season;
     set(
       '#teamLine',
@@ -388,12 +389,12 @@ export class Toolbar {
     }
   }
 
-  private achQueue: { name: string; text: string }[] = [];
+  private achQueue: { name: string; text: string; label: string }[] = [];
   private achBusy = false;
 
   /** Carte « Succès débloqué » en haut à droite ; plusieurs succès d'affilée passent l'un après l'autre. */
-  achievement(name: string, text: string, bonus: string): void {
-    this.achQueue.push({ name, text: `${text} · ${bonus}` });
+  achievement(name: string, text: string, bonus: string, label = 'Succès débloqué'): void {
+    this.achQueue.push({ name, text: `${text} · ${bonus}`, label });
     if (!this.achBusy) this.nextAchievement();
   }
 
@@ -406,7 +407,7 @@ export class Toolbar {
     this.achBusy = true;
     const el = document.createElement('div');
     el.className = 'ach-pop';
-    el.innerHTML = `<i>${ICON.trophy(20)}</i><div><small>Succès débloqué</small><b>${esc(next.name)}</b><span>${esc(next.text)}</span></div>`;
+    el.innerHTML = `<i>${ICON.trophy(20)}</i><div><small>${esc(next.label)}</small><b>${esc(next.name)}</b><span>${esc(next.text)}</span></div>`;
     this.root.appendChild(el);
     requestAnimationFrame(() => el.classList.add('show'));
     window.setTimeout(() => {

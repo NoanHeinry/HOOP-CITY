@@ -10,13 +10,14 @@ describe('voisinage', () => {
     expect(touches(a, { buildingId: 'gym', x: 3, z: 3, size: 2 })).toBe(false);
     expect(touches(a, { buildingId: 'gym', x: 0, z: 1, size: 2 })).toBe(true);
   });
-  it('un bar à côté d’un gymnase rapporte 20 % de plus, une seule fois par type', () => {
+  it('un bar à côté d’un gymnase rapporte 20 % de plus, et chaque gymnase compte', () => {
     const bar = { buildingId: 'bar' as const, x: 2, z: 2, size: 1 };
     const gyms = [
       { buildingId: 'gym' as const, x: 3, z: 2, size: 2 },
       { buildingId: 'gym' as const, x: 0, z: 2, size: 2 },
     ];
-    expect(neighborBonus(bar, gyms)).toEqual({ bonus: 0.2, from: ['gym'] });
+    expect(neighborBonus(bar, gyms.slice(0, 1))).toEqual({ bonus: 0.2, from: ['gym'], nuisances: [], combo: false });
+    expect(neighborBonus(bar, gyms).bonus).toBeCloseTo(0.4);
   });
   it('la production de la ville en tient compte', () => {
     const g = new Game();

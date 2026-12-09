@@ -15,6 +15,7 @@ import { Game } from './core/game';
 import { BUILDINGS, districtAt, getBuilding, getDistrict, type DistrictId } from './data/buildings';
 import { CityView } from './render/cityView';
 import { World, type Quality } from './render/scene';
+import { setEvolutionColors } from './render/evolution';
 import { renderThumbnails } from './render/thumbnails';
 import { clearLocal, exportSave, importSave, loadLocal, saveLocal } from './save/save';
 import { BuildingCard } from './ui/buildingCard';
@@ -25,6 +26,10 @@ import { MatchCard } from './ui/matchCard';
 import { Toolbar, type Tool } from './ui/toolbar';
 import { Tutorial } from './ui/tutorial';
 import { FeedbackDialog } from './ui/feedback';
+import { useIdentity, type TeamIdentity } from './core/identity';
+import { IdentityEditor } from './ui/identityEditor';
+import { logoSvg } from './ui/logo';
+import type { BuildingId } from './data/buildings';
 import { formatNumber } from './utils/format';
 
 const TICK = 0.1; // le noyau avance par pas fixes de 100 ms
@@ -89,8 +94,36 @@ function save(): void {
   toolbar.setSaved(ok ? `Sauvegardé à ${new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : 'Sauvegarde indisponible dans ce navigateur : pense à exporter');
 }
 
+/** Met la ville, la foule et l'interface aux couleurs d'une identité. */
+function applyLook(id: TeamIdentity, done?: () => void): void {
+  useIdentity(id);
+  city.setTeamLook({ primary: id.primary, secondary: id.secondary, accent: id.accent, abbr: id.abbr, showAbbr: id.showAbbr, logoSvg: logoSvg(id, 256, { text: false }) }, done);
+  // Fanions, panneaux et projecteurs des bâtiments étoilés.
+  setEvolutionColors(id.primary, id.secondary);
+  const root = document.documentElement.style;
+  root.setProperty('--team', id.primary);
+  root.setProperty('--team-2', id.secondary);
+  world.invalidate();
+}
+
+let thumbsTimer = 0;
+// Les enseignes des boutiques attendent la police du jeu (une seconde et demie au plus).
+const fontReady = Promise.race([document.fonts.load('800 40px "Barlow Condensed"'), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
+/** Photos du catalogue refaites aux nouvelles couleurs. */
+function refreshThumbnails(): void {
+  window.clearTimeout(thumbsTimer);
+  thumbsTimer = window.setTimeout(() => {
+    void fontReady.then(() => {
+      const thumbs = renderThumbnails(BUILDINGS.map((b) => b.id));
+      toolbar.setThumbnails(thumbs);
+      buildingCard.setThumbnails(thumbs);
+    });
+  }, 50);
+}
+
 function startGame(next: Game): void {
   game = next;
+  applyLook(game.identity(), refreshThumbnails);
   feedback.setGame(game);
   districtTags.setGame(game);
   franchise.setGame(game);
@@ -175,11 +208,31 @@ const franchise = new FranchisePanel(
         districtTags.refresh();
         save();
         toolbar.toast(`Nouvelle ville ! +${gain} trophée${gain > 1 ? 's' : ''}`, 'good');
+        franchise.toggle(false);
+        identityEditor.show(game.identity(), 'relocate');
       },
     );
   },
   (text, kind) => toolbar.toast(text, kind),
 );
+
+const PREVIEW_IDS: BuildingId[] = ['shop', 'gym', 'arena'];
+const identityEditor = new IdentityEditor(app, {
+  // La ville derrière l'éditeur prend les couleurs en direct ; trois photos pour l'aperçu.
+  preview: (id) => new Promise((resolve) => applyLook(id, () => resolve(PREVIEW_IDS.map((b) => renderThumbnails([b], 220).get(b) ?? '').filter(Boolean)))),
+  done: (id) => {
+    const first = game.state.identity === null;
+    game.setIdentity(id);
+    applyLook(game.identity(), refreshThumbnails);
+    franchise.refresh();
+    toolbar.refresh(game);
+    save();
+    sound.play('unlock');
+    toolbar.toast(first ? `Les ${game.identity().nick} sont fondés ! Premier match bientôt.` : 'Identité de la franchise enregistrée', 'good');
+  },
+  cancel: () => applyLook(game.identity()),
+});
+franchise.onEditIdentity = () => identityEditor.show(game.identity(), 'edit');
 
 const feedback = new FeedbackDialog(app, game, (text, kind) => toolbar.toast(text, kind));
 const tutorial = new Tutorial(app, !loaded || loaded.state.placements.length === 0);
@@ -187,11 +240,11 @@ const tutorial = new Tutorial(app, !loaded || loaded.state.placements.length ===
 const matchCard = new MatchCard(app, (detail) => franchise.openMatch(detail));
 
 const buildingCard = new BuildingCard(app, {
-  onLevel: (id) => {
+  onLevel: (id, target) => {
     const p = game.state.placements.find((x) => x.id === id);
     const cost = game.levelUpCost(id);
     if (!p || cost === null) return;
-    if (!game.levelUp(id)) {
+    if (!game.levelUpTo(id, target)) {
       toolbar.toast(`Il manque ${formatNumber(cost - game.state.dollars)} $`, 'bad');
       sound.play('error');
       return;
@@ -253,6 +306,35 @@ const districtTags = new DistrictTags(app, game, (id) => city.districtCenter(id)
   save();
 });
 
+// ---------- Ballon d'or ----------
+const goldenBall = document.createElement('button');
+goldenBall.className = 'golden-ball';
+goldenBall.hidden = true;
+goldenBall.setAttribute('aria-label', "Ballon d'or : clique pour le ramasser");
+goldenBall.title = "Ballon d'or !";
+app.appendChild(goldenBall);
+goldenBall.addEventListener('pointerdown', (e) => e.stopPropagation());
+goldenBall.addEventListener('click', () => {
+  const r = game.collectBall();
+  goldenBall.hidden = true;
+  if (!r) return;
+  sound.play('achievement');
+  if (r.kind === 'dollars') toolbar.toast(`Ballon d'or : +${formatNumber(r.amount)} $`, 'good');
+  else if (r.kind === 'fans') toolbar.toast(`Ballon d'or : +${formatNumber(r.amount)} fans`, 'good');
+  else toolbar.toast(`Ballon d'or : folie des fans, production ×2 pendant ${r.seconds} s !`, 'good');
+  toolbar.refresh(game);
+  save();
+});
+
+/** Place le ballon d'or au-dessus de sa case (ou le cache). */
+function placeBall(): void {
+  const b = game.state.ball;
+  goldenBall.hidden = !b;
+  if (!b) return;
+  const v = city.center(b.x, b.z, 1).setY(2.2).project(world.camera);
+  goldenBall.style.transform = `translate(${Math.round(((v.x + 1) / 2) * app.clientWidth)}px, ${Math.round(((1 - v.y) / 2) * app.clientHeight)}px)`;
+}
+
 /** Affiche les événements du jeu (matchs, objectifs…) sous forme de messages. */
 function showEvents(): void {
   const events = game.events.splice(0);
@@ -274,8 +356,18 @@ function showEvents(): void {
     } else if (e.kind === 'achievement') {
       toolbar.achievement(e.name, e.text, `+${Math.round(ACHIEVEMENT_BONUS * 100)} % de production`);
       sound.play('achievement');
+    } else if (e.kind === 'star') {
+      const p = game.state.placements.find((x) => x.id === e.placementId);
+      if (p) city.setStars(p);
+      const extra = e.fans ? ` et ${formatNumber(e.fans)} fans` : '';
+      toolbar.achievement(`${'★'.repeat(e.stars)} ${e.name}`, `${getBuilding(e.buildingId).name} évolue${e.firstTime ? ' : nouvelle carte dans l’album' : ''}`, `Prime d'inauguration : +${formatNumber(e.dollars)} $${extra}`, 'Nouvelle étoile');
+      sound.play('achievement');
     } else if (e.kind === 'objective') {
       toolbar.toast(`Objectif atteint : ${e.text}${e.reward ? ` · +${formatNumber(e.reward)} $` : ''}`, 'good');
+    } else if (e.kind === 'team' && game.state.identity === null) {
+      // Fondation de l'équipe : le joueur crée son identité (ville, nom, couleurs, logo).
+      identityEditor.show(game.identity(), 'create');
+      sound.play('unlock');
     } else {
       toolbar.toast(e.text, 'good');
       if (e.kind === 'season' && /Montée|Champion/.test(e.text)) sound.play('unlock');
@@ -325,14 +417,10 @@ if (location.hash === '#debug') {
 
 showCity();
 toolbar.refresh(game);
-// Photos 3D des bâtiments, rendues une fois juste après le premier affichage.
-// On attend la police du jeu (enseignes des boutiques), une seconde et demie au plus.
-const fontReady = Promise.race([document.fonts.load('800 40px "Barlow Condensed"'), new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
-fontReady.then(() => {
-  const thumbs = renderThumbnails(BUILDINGS.map((b) => b.id));
-  toolbar.setThumbnails(thumbs);
-  buildingCard.setThumbnails(thumbs);
-});
+// Couleurs de la franchise, puis photos 3D des bâtiments (rendues une fois le logo dessiné).
+applyLook(game.identity(), refreshThumbnails);
+// Partie d'avant l'éditeur d'identité : l'équipe existe déjà, on propose de créer son identité.
+if (game.teamFounded() && game.state.identity === null) identityEditor.show(game.identity(), 'create');
 if (game.state.placements.length === 0 && !tutorial.active) toolbar.toast('Construis un stand de snacks pour gagner tes premiers dollars', 'info');
 
 function refreshHover(): void {
@@ -505,6 +593,8 @@ function closeTop(): boolean {
 window.addEventListener('keydown', (e) => {
   const el = e.target as HTMLElement;
   if (el.closest?.('textarea, input, select') || document.querySelector('dialog[open]')) return;
+  // L'éditeur d'identité gère ses propres touches (Échap) : pas de raccourci du jeu derrière.
+  if (identityEditor.open) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'D' && e.shiftKey) {
     toggleDebug();
@@ -637,6 +727,7 @@ function loop(now: number): void {
   world.render(now);
   districtTags.place(world.camera, app.clientWidth, app.clientHeight);
   placeBuildingCard();
+  placeBall();
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
