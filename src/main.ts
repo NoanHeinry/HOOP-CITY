@@ -1,10 +1,14 @@
 import * as THREE from 'three';
 import '@fontsource/barlow-condensed/latin-700.css';
 import '@fontsource/barlow-condensed/latin-800.css';
-import '@fontsource/inter/latin-400.css';
-import '@fontsource/inter/latin-600.css';
-import '@fontsource/inter/latin-700.css';
+import '@fontsource/anton/latin-400.css';
+import '@fontsource/oswald/latin-500.css';
+import '@fontsource/oswald/latin-600.css';
+import '@fontsource/barlow/latin-400.css';
+import '@fontsource/barlow/latin-600.css';
+import '@fontsource/barlow/latin-700.css';
 import './style.css';
+import './theme.css';
 import { Sound } from './audio/sound';
 import { ACHIEVEMENT_BONUS } from './core/achievements';
 import { Game } from './core/game';
